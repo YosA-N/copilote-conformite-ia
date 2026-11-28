@@ -48,10 +48,11 @@ def parse(text: str) -> dict[str, Shown]:
                 quoted.append(line[1:].strip())
         judged_out = []
         if JUDGED_OUT_TITLE in body:
-            for line in body.split(JUDGED_OUT_TITLE, 1)[1].splitlines()[1:]:
-                if not line.startswith("- ["):
+            for line in body.split(JUDGED_OUT_TITLE, 1)[1].splitlines():
+                if line.startswith("- ["):
+                    judged_out.append(line[2:])
+                elif judged_out or line.strip():  # blank lines before the list are skipped; the list ends at the next other line
                     break
-                judged_out.append(line[2:])
         shown[title["id"]] = Shown(title["id"], title["question"].strip(), STATUS[rows[title["id"]]], " ".join(quoted).strip(), judged_out)
     return shown
 
