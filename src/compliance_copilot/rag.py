@@ -190,6 +190,7 @@ class RagAnswer:
     rewrite_terms: list[str] = field(default_factory=list)  # legal terms added to the question before the search (SEARCH_REWRITE)
     rewrite_seconds: float = 0.0
     extracts_cut: bool = False  # the extracts ran too long: the code stopped them and asked for the answer (ANSWER_RESERVE_TOKENS)
+    found: int = 0  # passages found by the search, before fit_passages removed any to fit the context (kept for replays)
 
     @property
     def verified_extracts(self) -> list[Extract]:
@@ -962,6 +963,7 @@ def answer_from_passages(
         wait_seconds=getattr(chat_model, "waited_seconds", 0.0) - waited_before,
         notes=fixed_notes(passages, cited),
         extracts_cut=extracts_cut,
+        found=found if found is not None else len(passages),
     )
 
 

@@ -24,6 +24,7 @@ SUMMARY_ROW = re.compile(
     r"(?P<alerts>.*) \| (?P<total>\d+) s \|$"
 )
 SECTION_TITLE = re.compile(r"^## (?P<id>\w+) — (?P<question>.*)$", re.MULTILINE)
+EXPECTED = re.compile(r"^Article attendu : .* — (?:(?P<present>passage \[\d+\])|absent des passages donnés au modèle)\.$", re.MULTILINE)
 TIMES = re.compile(
     r"^Temps : recherche (?P<search>[\d.]+) s · génération (?P<generation>[\d.]+) s "
     r"\((?P<prompt_tokens>\d+) tokens lus, (?P<completion_tokens>\d+) écrits(?:, raisonnement ≈ (?P<reasoning_words>\d+) mots)?, "
@@ -58,6 +59,7 @@ class Record:
     completion_tokens: int
     reasoning_words: int
     total_seconds: float  # search + generation + judge, as in the summary table (waits excluded)
+    expected_present: bool | None = None  # expected article among the passages given to the model; None without expected article
 
     @property
     def answered(self) -> bool:
@@ -110,7 +112,7 @@ def parse_answers(text: str, name: str = "answers") -> list[Record]:
     for index, title in enumerate(titles):
         end = titles[index + 1].start() if index + 1 < len(titles) else len(text)
         body = text[title.end():end]
-        row, times = rows.get(title["id"]), TIMES.search(body)
+        row, times, expected = rows.get(title["id"]), TIMES.search(body), EXPECTED.search(body)
         if row is None or times is None:
             raise ValueError(f"{name}, {title['id']} : format non reconnu (ligne du tableau ou ligne « Temps » absente)")
         records.append(Record(
@@ -120,6 +122,7 @@ def parse_answers(text: str, name: str = "answers") -> list[Record]:
             judge_seconds=float(times["judge"] or 0), wait_seconds=float(times["wait"] or 0),
             prompt_tokens=int(times["prompt_tokens"]), completion_tokens=int(times["completion_tokens"]),
             reasoning_words=int(times["reasoning_words"] or 0), total_seconds=float(row["total"]),
+            expected_present=None if expected is None else bool(expected["present"]),
         ))
     return records
 
@@ -142,10 +145,10 @@ def _median_max(values: list[float]) -> str:
 
 def summary_table(series: list[Series]) -> list[str]:
     lines = [
-        "| Série | Questions | Réponses données | Abstentions | Hors sujet refusés | Extraits vérifiés / recopiés | "
-        "Réponses coupées (par le raisonnement) | Réponses avec alerte | Alertes | Mots par réponse (médiane) | "
-        "Génération : médiane · max | Total : médian · max | Au-delà de 60 s | Attente API (non comptée) |",
-        "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
+        "| Série | Questions | Réponses données | Abstentions | Abstentions avec l'article attendu présent | Hors sujet refusés | "
+        "Extraits vérifiés / recopiés | Réponses coupées (par le raisonnement) | Réponses avec alerte | Alertes | "
+        "Mots par réponse (médiane) | Génération : médiane · max | Total : médian · max | Au-delà de 60 s | Attente API (non comptée) |",
+        "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     for one in series:
         records = one.records
@@ -155,7 +158,9 @@ def summary_table(series: list[Series]) -> list[str]:
         words = f"{median([r.words for r in answered]):.0f}" if answered else "—"
         lines.append(
             f"| {one.label} | {len(records)} ({len(in_corpus)} + {len(off_topic)} hors sujet) | {len(answered)} / {len(in_corpus)} | "
-            f"{sum(r.refusal == 'abstention' for r in in_corpus)} | {sum(r.refusal != 'non' for r in off_topic)} / {len(off_topic)} | "
+            f"{sum(r.refusal == 'abstention' for r in in_corpus)} | "
+            f"{sum(r.refusal == 'abstention' and bool(r.expected_present) for r in in_corpus)} | "
+            f"{sum(r.refusal != 'non' for r in off_topic)} / {len(off_topic)} | "
             f"{sum(r.verified for r in records)} / {sum(r.extracts for r in records)} | "
             f"{sum(r.truncated for r in records)} ({sum(r.cut_by_reasoning for r in records)}) | "
             f"{sum(bool(r.alerts) for r in records)} / {len(records)} | {sum(len(r.alerts) for r in records)} | "
