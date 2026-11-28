@@ -95,6 +95,7 @@ def section(question, answer: RagAnswer) -> list[str]:
         render_footer(answer),
         "```",
         "",
+        *judged_out_lines(answer),
         "<details><summary>Texte brut écrit par le modèle (extraits compris)</summary>",
         "",
         "```text",
@@ -120,6 +121,17 @@ def section(question, answer: RagAnswer) -> list[str]:
     if answer.rewrite_terms:
         lines += [f"Reformulation de la question (termes ajoutés avant la recherche) : {' ; '.join(answer.rewrite_terms)}", ""]
     return lines + [times_line(answer), ""]
+
+
+JUDGED_OUT_TITLE = "Extraits jugés hors sujet par le contrôle de pertinence par extrait (retirés de la réponse) :"
+
+
+def judged_out_lines(answer: RagAnswer) -> list[str]:
+    """The verified extracts the judge of each extract found off the point (ANSWER_JUDGE=extracts), for the review."""
+    judged_out = [extract for extract in answer.extracts if extract.verified and extract.useful is False]
+    if not judged_out:
+        return []
+    return [JUDGED_OUT_TITLE, "", *(f"- [{extract.passage}] « {extract.text} »" for extract in judged_out), ""]
 
 
 def refusal_label(answer: RagAnswer) -> str:
@@ -235,9 +247,13 @@ def header(settings: Settings, version: str, question_sets: list, summary: list[
            if settings.search_rerank else "")
         + (", reformulation de la question par le modèle avant la recherche (termes juridiques ajoutés, sans conclusion)"
            if settings.search_rewrite else ""),
-        "- Contrôle de pertinence (juge) : "
-        + ("activé ; si le modèle juge que les extraits ne répondent pas directement à la question, la réponse est remplacée par "
-           f"« {ABSTENTION} »" if settings.answer_judge else "désactivé"),
+        "- Contrôle de pertinence (juge) : " + {
+            "on": "activé ; si le modèle juge que les extraits ne répondent pas directement à la question, la réponse est remplacée "
+                  f"par « {ABSTENTION} »",
+            "extracts": "par extrait (version 2) : le modèle dit, pour chaque extrait vérifié, s'il aide à répondre ; aucun extrait "
+                        f"utile → « {ABSTENTION} » ; certains seulement → la réponse est réécrite avec les extraits utiles",
+            "off": "désactivé",
+        }[settings.answer_judge],
         f"- Corpus : versions consolidées {versions}",
         "- Questions : " + ", ".join(
             f"`eval/{path.name}` ({sum(1 for q in loaded if q.expected)}"

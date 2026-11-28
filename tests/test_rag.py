@@ -5,6 +5,7 @@ import dataclasses
 import pytest
 from conftest import FakeChatModel
 
+from compliance_copilot.config import judge_setting
 from compliance_copilot.index import SearchResult, search
 from compliance_copilot.llm import Generation
 from compliance_copilot.rag import (
@@ -28,8 +29,10 @@ from compliance_copilot.rag import (
     incomplete_case_lists,
     inverted_rules,
     judge_extracts,
+    judge_mode,
     normalize_citations,
     other_actor_duties,
+    parse_extract_verdicts,
     parse_extracts,
     quotes_not_in_extracts,
     render_footer,
@@ -880,3 +883,108 @@ def test_the_core_refuses_personal_data_for_a_remote_model_before_the_search(mon
     with pytest.raises(PersonalDataError, match="rien n'a été envoyé à Groq") as error:
         answer_question(question, index_dir, fake_embedder, remote)
     assert remote.messages == [] and "jean.dupont" not in str(error.value)  # nothing was sent, nothing is repeated
+
+
+# ---------------------------------------------------------------- version 2: the judge of each extract (ANSWER_JUDGE=extracts)
+
+def second_extract(passages) -> str:
+    """Twelve words of the second passage, quoted as a second extract (checked word for word below)."""
+    words = passages[1].text.split("\n\n", 1)[-1].split()
+    return " ".join(words[:12])
+
+
+def two_extracts_reply(passages) -> str:
+    return f"EXTRAITS :\n- [1] « {ARTICLE_37} »\n- [2] « {second_extract(passages)} »\n\nRÉPONSE :\nOui [1], et voir aussi [2]."
+
+
+def test_extract_verdicts_are_parsed():
+    assert parse_extract_verdicts("1 : OUI\n2 : NON", 2) == [True, False]
+    assert parse_extract_verdicts("**1** : oui\n- 3. NON", 3) == [True, False, False]  # number 2 missing: counted NON
+    assert parse_extract_verdicts("Les deux extraits sont utiles.", 2) is None
+    assert parse_extract_verdicts("5 : OUI", 2) is None  # a number outside the extracts is ignored
+
+
+def test_judge_modes_accept_the_older_true_and_false():
+    assert (judge_mode(True), judge_mode(False), judge_mode("extracts"), judge_mode("on")) == ("on", "off", "extracts", "on")
+    with pytest.raises(ValueError, match="contrôle de pertinence inconnu"):
+        judge_mode("both")
+
+
+def test_each_extract_is_shown_to_the_judge_with_its_source(passages):
+    assert found_word_for_word(second_extract(passages), passages[1].text)
+    model = ScriptedChatModel(two_extracts_reply(passages), ["1 : OUI\n2 : OUI"])
+
+    answer = answer_from_passages(QUESTION, passages, model, judge="extracts")
+
+    system, user = model.calls[1]
+    assert "Un extrait qui donne une condition, une exception, une limite ou un délai" in system["content"]
+    assert "par exemple le fournisseur de l'outil utilisé" in system["content"] and "« 1 : OUI »" in system["content"]
+    assert "1. (RGPD, article 37" in user["content"] and QUESTION in user["content"] and "2. (" in user["content"]
+    assert len(model.calls) == 2  # every extract useful: the answer is kept as written, no second answer
+    assert answer.text == "Oui [1], et voir aussi [2]." and answer.judgment is True and not answer.abstained
+    assert [extract.useful for extract in answer.extracts] == [True, True]
+    assert not any("par extrait" in warning for warning in answer.warnings)
+
+
+def test_no_useful_extract_gives_an_abstention(passages):
+    answer = answer_from_passages(QUESTION, passages, ScriptedChatModel(two_extracts_reply(passages), ["1 : NON\n2 : NON"]),
+                                  judge="extracts")
+
+    assert answer.abstained and answer.judgment is False and answer.text == ABSTENTION
+    assert any("aucun des 2 extrait(s) vérifié(s) n'aide à répondre" in warning for warning in answer.warnings)
+    assert "Extraits vérifiés" not in render_footer(answer)
+
+
+REWRITTEN = f"EXTRAITS :\n- [1] « {ARTICLE_37} »\n\nRÉPONSE :\nOui, vous devez désigner un délégué [1]."
+
+
+def test_only_the_useful_extracts_are_kept_and_the_answer_is_written_again(passages):
+    second = second_extract(passages)
+    model = ScriptedChatModel(two_extracts_reply(passages), ["1 : OUI\n2 : NON", REWRITTEN])
+
+    answer = answer_from_passages(QUESTION, passages, model, judge="extracts")
+
+    assert len(model.calls) == 3
+    request = model.calls[2][-1]
+    assert request["role"] == "user" and ARTICLE_37 in request["content"] and second not in request["content"]
+    assert "recopiez ces extraits et aucun autre" in request["content"] and model.calls[2][:-1] == model.calls[0]  # same prompt
+    assert answer.text == "Oui, vous devez désigner un délégué [1]." and not answer.abstained
+    assert [extract.useful for extract in answer.extracts] == [True, False]
+    footer = render_footer(answer)
+    assert ARTICLE_37 in footer and second not in footer
+    assert any("1 extrait(s) sur 2 jugé(s) hors sujet et retiré(s)" in warning for warning in answer.warnings)
+    assert "Oui [1], et voir aussi [2]." in answer.raw_text and "[Réponse réécrite à la demande du code" in answer.raw_text
+
+
+def test_a_rewritten_answer_that_copies_an_extract_judged_off_the_point_is_flagged(passages):
+    second = second_extract(passages)
+    copied = f"EXTRAITS :\n- [1] « {ARTICLE_37} »\n- [2] « {second} »\n\nRÉPONSE :\nOui [1] [2]."
+    answer = answer_from_passages(QUESTION, passages, ScriptedChatModel(two_extracts_reply(passages), ["1 : OUI\n2 : NON", copied]),
+                                  judge="extracts")
+
+    assert answer.text == "Oui [1] [2]." and not answer.refused
+    assert any("recopie un extrait qui n'avait pas été jugé utile" in warning for warning in answer.warnings)
+
+
+def test_a_rewritten_answer_without_verified_extract_is_refused(passages):
+    answer = answer_from_passages(QUESTION, passages, ScriptedChatModel(two_extracts_reply(passages), ["1 : OUI\n2 : NON", "Oui."]),
+                                  judge="extracts")
+
+    assert answer.refused and not answer.abstained and answer.text == REFUSAL
+    assert any("n'a aucun extrait vérifié mot pour mot" in warning for warning in answer.warnings)
+
+
+def test_an_unreadable_verdict_of_each_extract_keeps_the_answer_with_a_warning(passages):
+    answer = answer_from_passages(QUESTION, passages, ScriptedChatModel(two_extracts_reply(passages), ["Les deux."]), judge="extracts")
+
+    assert not answer.abstained and answer.judgment is None and answer.text == "Oui [1], et voir aussi [2]."
+    assert any("par extrait n'a pas répondu clairement" in warning for warning in answer.warnings)
+
+
+def test_the_judge_setting_reads_on_off_and_extracts(monkeypatch):
+    for value, expected in (("extraits", "extracts"), ("EXTRACTS", "extracts"), ("non", "off"), ("1", "on")):
+        monkeypatch.setenv("ANSWER_JUDGE", value)
+        assert judge_setting() == expected
+    monkeypatch.setenv("ANSWER_JUDGE", "peut-être")
+    with pytest.raises(ValueError, match="utilisez on, off ou extracts"):
+        judge_setting()

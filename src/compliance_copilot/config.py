@@ -44,7 +44,7 @@ class Settings:
     # the language model adds the legal wording of the question before the search (session 7 ter); "auto", "on" or "off"
     search_rewrite_mode: str = "auto"
     reranker_model: str = "BAAI/bge-reranker-v2-m3"
-    answer_judge: bool = True  # second short call: do the verified extracts answer the question directly?
+    answer_judge: str = "on"  # on: one verdict for all the verified extracts; extracts: one verdict per extract (v2); off
     llm_backend: str = "ollama"  # "ollama" (local, the default) or "openai" (an OpenAI-compatible API: the remote mode)
     llm_api_base_url: str = DEFAULT_API_BASE_URL
     llm_api_model: str = DEFAULT_API_MODEL  # model used in remote mode; llm_model stays the local one
@@ -79,6 +79,18 @@ def optional_int(value: str | None) -> int | None:
     return int(value) if value and value.strip() else None
 
 
+JUDGE_MODES = ("on", "off", "extracts")
+
+
+def judge_setting(name: str = "ANSWER_JUDGE", default: str = "on") -> str:
+    """on (1, true, oui), off (0, false, non) or extracts (extraits); anything else is refused with a clear message."""
+    value = os.getenv(name, default).strip().lower()
+    value = {"1": "on", "true": "on", "oui": "on", "0": "off", "false": "off", "non": "off", "extraits": "extracts"}.get(value, value)
+    if value not in JUDGE_MODES:
+        raise ValueError(f"{name}={value!r} : utilisez on, off ou extracts.")
+    return value
+
+
 def switch_mode(name: str, default: str = "auto") -> str:
     """auto / on / off from the environment variable; 1, true, oui mean on and 0, false, non mean off."""
     value = os.getenv(name, default).strip().lower()
@@ -110,7 +122,7 @@ def load_settings() -> Settings:
         search_rerank_candidates=int(os.getenv("SEARCH_RERANK_CANDIDATES", "20")),
         search_rewrite_mode=switch_mode("SEARCH_REWRITE"),
         reranker_model=os.getenv("RERANKER_MODEL", "BAAI/bge-reranker-v2-m3").strip(),
-        answer_judge=os.getenv("ANSWER_JUDGE", "on").strip().lower() in {"on", "1", "true", "oui"},
+        answer_judge=judge_setting(),
         llm_backend=os.getenv("LLM_BACKEND", "ollama").strip().lower(),
         llm_api_base_url=os.getenv("LLM_API_BASE_URL", DEFAULT_API_BASE_URL).rstrip("/"),
         llm_api_model=os.getenv("LLM_API_MODEL", DEFAULT_API_MODEL).strip(),
