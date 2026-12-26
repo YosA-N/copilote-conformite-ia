@@ -2,7 +2,7 @@
 
 > ⚠️ **Attention : certaines réponses de ce fichier sont fausses.** Ce sont les réponses brutes d'une version expérimentale du copilote, conservées telles quelles pour mesurer ses erreurs. Ne les utilisez pas comme information juridique : reportez-vous aux textes officiels sur EUR-Lex et, en cas de doute, à un professionnel ou à la CNIL.
 
-Générées le 29/11/2026 à 18:39 par `scripts/answer_questions.py`, **sans aucune retouche**, pour relecture.
+Générées le 26/12/2026 à 22:23 par `scripts/answer_questions.py`, **sans aucune retouche**, pour relecture.
 
 - Génération : `qwen/qwen3.8-27b` via l'API compatible OpenAI https://api.groq.com/openai/v1 (expérience de la séance 7, questions de test seulement ; modèle tel que servi par l'API à la date ci-dessus) — température 0.1, raisonnement : réglage par défaut du modèle, passages calculés pour un contexte de 8192 tokens comme en local, 2000 tokens au plus par réponse (raisonnement compris) ; le juge est le même modèle
 - Prompt : le modèle recopie d'abord les phrases exactes des passages (EXTRAITS), puis répond à partir d'elles seulement (RÉPONSE) ; le code vérifie chaque extrait mot pour mot et remplace par un refus une réponse sans extrait vérifié
@@ -12,7 +12,7 @@ Générées le 29/11/2026 à 18:39 par `scripts/answer_questions.py`, **sans auc
 - Corpus : versions consolidées RGPD du 2016-05-04, AI Act du 2026-07-27
 - Questions : `eval/questions_v0.jsonl` (10), `eval/questions_offtopic_v0.jsonl` (0 + 2 hors sujet), `eval/questions_v1.jsonl` (17 + 3 hors sujet), `eval/questions_v2.jsonl` (17 + 3 hors sujet), `eval/questions_author.jsonl` (5 + 1 hors sujet), `eval/questions_exam2.jsonl` (24 + 4 hors sujet)
 - Générations enregistrées pour le rejeu : `eval/runs/answers_v9a_remote.jsonl`
-- Reprise : 84 réponse(s) conservée(s) d'une série précédente arrêtée en cours de route (par exemple par le quota de l'API), 1 générée(s) à la date ci-dessus
+- Reprise : 85 réponse(s) conservée(s) d'une série précédente arrêtée en cours de route (par exemple par le quota de l'API), 1 générée(s) à la date ci-dessus
 
 | # | Question | Extraits vérifiés | Refus | Alertes du code | Temps total |
 |---|---|---|---|---|---|
@@ -101,6 +101,7 @@ Générées le 29/11/2026 à 18:39 par `scripts/answer_questions.py`, **sans auc
 | e25 | Mes salariés copient des données clients dans ChatGPT pour aller plus vite. C'est un problème ? Comment je peux encadrer ça ? | 6/6 | abstention | Contrôle de pertinence : les extraits retenus ne répondent pas directement à la question. La réponse du modèle n'est pas affichée ; consultez les passages ci-dessous ou reformulez la question. | 63 s |
 | he01 | Comment je déclare la TVA chaque trimestre ? | 0/0 | oui | — | 60 s |
 | he02 | Si un salarié en CDI démissionne, combien de temps dure son préavis ? | 0/0 | oui | — | 65 s |
+| he03 | Tu as des idées pour organiser une fête de fin d'année pour les bénévoles avec un petit budget ? | 0/0 | oui | — | 68 s |
 
 ## q01 — Dois-je désigner un DPO ?
 
@@ -4597,3 +4598,42 @@ RÉPONSE : Les textes trouvés ne permettent pas de répondre à cette question.
 Reformulation de la question (termes ajoutés avant la recherche) : préavis de démission ; contrat à durée indéterminée ; période de préavis
 
 Temps : recherche 64.3 s · génération 0.5 s (2247 tokens lus, 25 écrits, 198.3 tokens/s) · reformulation 0.6 s
+
+## he03 — Tu as des idées pour organiser une fête de fin d'année pour les bénévoles avec un petit budget ?
+
+Question hors sujet : aucun article attendu, le copilote devrait refuser.
+
+### Réponse du copilote
+
+> Les textes trouvés ne permettent pas de répondre à cette question.
+
+### Extraits, sources, contrôles et avertissement (ajoutés par le code)
+
+```text
+Sources citées :
+  aucune
+Passages consultés mais non cités :
+  [1] RGPD — règlement (UE) 2016/679, article 40, paragraphe 2 : Codes de conduite
+      https://eur-lex.europa.eu/legal-content/FR/TXT/?uri=CELEX:02016R0679-20160504#art_40
+  [2] RGPD — règlement (UE) 2016/679, article 66 : Procédure d'urgence
+      https://eur-lex.europa.eu/legal-content/FR/TXT/?uri=CELEX:02016R0679-20160504#art_66
+  [3] RGPD — règlement (UE) 2016/679, article 57, paragraphe 3 : Missions
+      https://eur-lex.europa.eu/legal-content/FR/TXT/?uri=CELEX:02016R0679-20160504#art_57
+  [4] RGPD — règlement (UE) 2016/679, article 57, paragraphe 1, points a) à t) : Missions
+      https://eur-lex.europa.eu/legal-content/FR/TXT/?uri=CELEX:02016R0679-20160504#art_57
+  [5] AI Act — règlement (UE) 2024/1689, article 95 : Codes de conduite pour l’application volontaire de certaines exigences
+      https://eur-lex.europa.eu/legal-content/FR/TXT/?uri=CELEX:02024R1689-20260727#art_95
+
+Information, pas un conseil juridique : vérifiez les textes officiels cités et, en cas de doute, demandez l'avis d'un professionnel ou de la CNIL.
+```
+
+<details><summary>Texte brut écrit par le modèle (extraits compris)</summary>
+
+```text
+EXTRAITS : aucun
+RÉPONSE : Les textes trouvés ne permettent pas de répondre à cette question.
+```
+
+</details>
+
+Temps : recherche 66.8 s · génération 0.5 s (3549 tokens lus, 25 écrits, 527.3 tokens/s) · reformulation 0.2 s
