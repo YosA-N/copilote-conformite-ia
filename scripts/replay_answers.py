@@ -29,6 +29,8 @@ from compliance_copilot.rag import RagAnswer, answer_from_passages
 JUDGES = {
     "off": "aucun contrôle de pertinence (juge désactivé) ; la vérification mot pour mot et les autres contrôles du code restent actifs",
     "on": "contrôle de pertinence de la série d'origine (le juge dit OUI ou NON pour l'ensemble des extraits)",
+    "extracts": "contrôle de pertinence par extrait (version 2 : un OUI ou NON par extrait vérifié ; aucun utile → abstention ; "
+                "certains seulement → réponse réécrite avec les extraits utiles)",
 }
 
 
@@ -82,7 +84,7 @@ def replay_one(entry: dict, chunks: dict[str, dict], judge: str, real, settings)
     recorded = Generation(**entry["generation"])
     chat_model = ReplayChatModel(recorded, real if judge != "off" else None, settings)
     answer = answer_from_passages(entry["question"], rebuild_passages(entry, chunks), chat_model,
-                                  search_seconds=entry["search_seconds"], found=entry["found"], judge=judge == "on")
+                                  search_seconds=entry["search_seconds"], found=entry["found"], judge=judge)
     answer.generation_seconds = entry["generation_seconds"]  # the time of the recorded generation, not of its replay
     answer.rewrite_terms, answer.rewrite_seconds = entry["rewrite_terms"], entry["rewrite_seconds"]
     answer.wait_seconds += entry["wait_seconds"]  # waits of the recorded run (all its calls), plus those of the new judge
@@ -121,7 +123,7 @@ def main() -> int:
     kept = {question.id: previous[question.id] for question in questions if question.id in previous}
     rows = {id_: row for id_, (row, _) in kept.items()}
     sections = {id_: lines for id_, (_, lines) in kept.items()}
-    shown = dataclasses.replace(settings, answer_judge=args.judge == "on")  # the judge line of the header
+    shown = dataclasses.replace(settings, answer_judge=args.judge)  # the judge line of the header
     extra = [
         f"- **Rejeu** des générations de `eval/answers_{args.source}.md` (`eval/runs/{record_path.name}`) : mêmes passages et même "
         f"texte écrit par le modèle ; seul le contrôle qui suit la génération change : {JUDGES[args.judge]}. Temps de recherche et de "

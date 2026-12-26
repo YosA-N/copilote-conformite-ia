@@ -12,7 +12,7 @@ import re
 import time
 import unicodedata
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from compliance_copilot.embeddings import Embedder
@@ -72,6 +72,23 @@ ABSTENTION = "Les passages trouvés ne traitent pas directement de votre questio
 JUDGE_PROMPT = """Vous contrôlez le travail d'un assistant qui répond aux questions sur le RGPD et l'AI Act à partir d'extraits de ces textes.
 On vous donne une question et les extraits retenus par l'assistant. Ces extraits répondent-ils DIRECTEMENT à la question posée, c'est-à-dire qu'ils traitent de la situation précise de la question, et pas seulement d'un sujet voisin ?
 Répondez par un seul mot : OUI ou NON."""
+# Version 2 (ANSWER_JUDGE=extracts): one verdict per verified extract, so that one extract off the point no longer
+# hides the others; the answer is then written with the useful extracts only. Validated by the author on 28/11/2026.
+EXTRACT_JUDGE_PROMPT = """Vous contrôlez le travail d'un assistant qui répond aux questions sur le RGPD et l'AI Act à partir d'extraits de ces textes.
+On vous donne une question et des extraits numérotés, chacun avec sa source. Pour chaque extrait, dites s'il aide à répondre à la question : il énonce une règle, une obligation, un droit, une interdiction, une condition, une exception, une définition ou un délai qui s'applique à la situation décrite, ou à l'une des parties de la question.
+Un extrait qui donne une condition, une exception, une limite ou un délai d'une règle utile est lui-même utile : répondez OUI.
+Répondez NON si l'extrait traite seulement d'un sujet voisin ou d'une situation différente. Un extrait qui impose une obligation à un autre acteur (par exemple le fournisseur de l'outil utilisé) est utile s'il concerne la situation décrite : répondez OUI ; la réponse dira qui porte l'obligation.
+Répondez sur une ligne par extrait, dans l'ordre, sous la forme « 1 : OUI » ou « 1 : NON », sans autre texte."""
+EXTRACT_VERDICT = re.compile(r"^[\s*_>•-]*(\d+)[\s*_.]*[:.)–-][\s*_]*(OUI|NON)\b", re.IGNORECASE | re.MULTILINE)
+JUDGE_MODES = ("on", "off", "extracts")
+# When only some extracts are useful, the answer is written again from them. The remote API does not continue an answer
+# started by the code (prefill, checked on 28/11/2026: the model writes « EXTRAITS » again), so they are given in a message.
+REWRITE_REQUEST = (
+    "Le contrôle de pertinence a retenu seulement les extraits suivants ; les autres ne s'appliquent pas à la question :\n"
+    "{extracts}\n"
+    "Écrivez de nouveau votre réponse dans le même format : sous EXTRAITS, recopiez ces extraits et aucun autre ; sous RÉPONSE, "
+    "répondez à partir de ces seuls extraits."
+)
 DISCLAIMER = (
     "Information, pas un conseil juridique : vérifiez les textes officiels cités et, en cas de doute, "
     "demandez l'avis d'un professionnel ou de la CNIL."
@@ -151,6 +168,7 @@ class Extract:
     text: str
     verified: bool  # found word for word in the passage it cites (or, without a number, in one passage)
     passage: int | None = None  # passage where the sentence was found
+    useful: bool | None = None  # verdict of the judge of each extract (ANSWER_JUDGE=extracts); None when not asked
 
 
 @dataclass
@@ -816,7 +834,7 @@ def answer_question(
     mode: str = "vector",
     lexicon: str = "off",
     max_per_article: int | None = None,
-    judge: bool = False,
+    judge: bool | str = False,
     first_paragraph: bool = False,
     reranker=None,
     rerank_candidates: int = 20,
@@ -862,6 +880,53 @@ def judge_extracts(question: str, extracts: list[str], chat_model: ChatModel) ->
     return True if reply == "OUI" else False if reply == "NON" else None
 
 
+def judge_mode(judge: bool | str | None) -> str:
+    """True / False (callers before version 2) or on / off / extracts → on, off or extracts."""
+    if judge is True:
+        return "on"
+    if judge is False or judge is None:
+        return "off"
+    if judge not in JUDGE_MODES:
+        raise ValueError(f"contrôle de pertinence inconnu : {judge!r} (attendus : {', '.join(JUDGE_MODES)})")
+    return judge
+
+
+def short_label(metadata: dict) -> str:
+    """'RGPD, article 37, paragraphe 2 : Titre': the source of an extract, as shown to the judge."""
+    kind = "article" if metadata["unit_type"] == "article" else "annexe"
+    part = f", {metadata['part']}" if metadata.get("part") else ""
+    return f"{metadata['regulation']}, {kind} {metadata['number']}{part} : {metadata['title']}"
+
+
+def parse_extract_verdicts(reply: str, count: int) -> list[bool] | None:
+    """'1 : OUI' / '2 : NON' lines → [True, False]; a missing number counts as NON (cautious); None if no line can be read."""
+    found: dict[int, bool] = {}
+    for match in EXTRACT_VERDICT.finditer(reply):
+        number = int(match.group(1))
+        if 1 <= number <= count and number not in found:
+            found[number] = match.group(2).upper() == "OUI"
+    if not found:
+        return None
+    return [found.get(number, False) for number in range(1, count + 1)]
+
+
+def judge_each_extract(question: str, extracts: list[Extract], passages: list[SearchResult], chat_model: ChatModel) -> list[bool] | None:
+    """Ask the model, in one short call, whether each verified extract helps to answer the question (version 2).
+
+    One verdict per extract, in their order; None if the reply cannot be read."""
+    if not extracts:
+        return []
+    listed = "\n".join(
+        f"{number}. ({short_label(passages[extract.passage - 1].metadata) if extract.passage else 'source inconnue'}) « {extract.text} »"
+        for number, extract in enumerate(extracts, start=1)
+    )
+    messages = [
+        {"role": "system", "content": EXTRACT_JUDGE_PROMPT},
+        {"role": "user", "content": f"Question : {question}\n\nExtraits :\n{listed}"},
+    ]
+    return parse_extract_verdicts(chat_model.generate(messages).text, len(extracts))
+
+
 def answer_from_passages(
     question: str,
     passages: list[SearchResult],
@@ -870,17 +935,21 @@ def answer_from_passages(
     search_seconds: float = 0.0,
     found: int | None = None,
     system_prompt: str = SYSTEM_PROMPT,
-    judge: bool = False,
+    judge: bool | str = False,
 ) -> RagAnswer:
     """Have the model answer from the given passages (also used to compare models or prompts on the same passages).
 
-    With judge=True, a second short call checks that the verified extracts answer the question directly;
-    if not, the answer is replaced by ABSTENTION. Nothing is streamed then, since the verdict comes last.
+    With judge=True (or "on"), a second short call checks that the verified extracts answer the question directly;
+    if not, the answer is replaced by ABSTENTION. With judge="extracts" (version 2), the model judges each verified
+    extract: none useful → ABSTENTION; only some → the model writes the answer again from the useful extracts alone
+    (same prompt and passages, the useful extracts listed in a last message: REWRITE_REQUEST). Nothing is streamed with
+    a judge, since the verdict comes last.
 
     If the model is still copying extracts when only ANSWER_RESERVE_TOKENS remain, the code stops it, keeps the complete
     extracts and has the model continue from « RÉPONSE : » (prefill), with the tokens left. An answer still cut ends
     with CUT_MARK."""
-    stream = AnswerStream(on_text, passages) if on_text and not judge else None
+    mode = judge_mode(judge)
+    stream = AnswerStream(on_text, passages) if on_text and mode == "off" else None
     messages = build_messages(question, passages, system_prompt)
     cap = chat_model.max_tokens - ANSWER_RESERVE_TOKENS
     waited_before = getattr(chat_model, "waited_seconds", 0.0)  # only an API backend waits for rate limits
@@ -906,11 +975,34 @@ def answer_from_passages(
     text, extracts, refused = finalize_answer(generation.text, passages)
     answer_written = bool(split_answer(generation.text)[1])
     judgment, judge_seconds = None, 0.0
-    if judge and not refused:
+    raw_text, shown_generation, judged_out, rewritten, foreign = generation.text, generation, [], None, []
+    if mode != "off" and not refused:
         start = time.perf_counter()
-        judgment = judge_extracts(question, [extract.text for extract in extracts if extract.verified], chat_model)
+        verified = [extract for extract in extracts if extract.verified]
+        if mode == "on":
+            judgment = judge_extracts(question, [extract.text for extract in verified], chat_model)
+        else:
+            verdicts = judge_each_extract(question, verified, passages, chat_model)
+            if verdicts is not None:
+                for extract, useful in zip(verified, verdicts):
+                    extract.useful = useful
+                judgment = any(verdicts)
+                judged_out = [extract for extract in verified if extract.useful is False]
+            if judgment and judged_out:  # write the answer again, from the useful extracts only
+                useful = [extract for extract in verified if extract.useful]
+                listed = "\n".join(f"- [{extract.passage}] « {extract.text} »" for extract in useful)
+                rewrite = chat_model.generate(messages + [{"role": "user", "content": REWRITE_REQUEST.format(extracts=listed)}])
+                shown_generation = replace(generation, text=rewrite.text, truncated=rewrite.truncated, reasoning=rewrite.reasoning)
+                text, rewritten, refused = finalize_answer(rewrite.text, passages)  # verified word for word, like the first answer
+                answer_written = bool(split_answer(rewrite.text)[1])
+                kept = {_comparable(extract.text) for extract in useful}
+                foreign = [extract for extract in rewritten if extract.verified and _comparable(extract.text) not in kept]
+                raw_text = (f"{generation.text.rstrip()}\n\n[Réponse réécrite à la demande du code, avec les seuls extraits jugés "
+                            f"utiles]\n{rewrite.text}")
         judge_seconds = time.perf_counter() - start - (getattr(chat_model, "waited_seconds", 0.0) - waited_before - generation_wait)
     abstained = judgment is False
+    # what the shown answer rests on: the extracts of the rewritten answer, or the extracts not judged off the point
+    kept_extracts = rewritten if rewritten is not None else [extract for extract in extracts if extract.useful is not False]
     if abstained:
         text = ABSTENTION
     shown = not refused and not abstained
@@ -918,24 +1010,49 @@ def answer_from_passages(
     if shown:  # same redaction as the streamed text (AnswerStream)
         text, removed = redact_adequacy_claims(text)
     citations = check_citations(text, len(passages)) if shown else CitationCheck(cited=[], unknown=[])
-    cited = sorted(set(citations.cited) | {extract.passage for extract in extracts if extract.verified}) if shown else []
+    cited = sorted(set(citations.cited) | {extract.passage for extract in kept_extracts if extract.verified}) if shown else []
     warnings = _warnings(
-        found if found is not None else len(passages), passages, chat_model, generation, extracts, not shown, citations, answer_written, text,
+        found if found is not None else len(passages), passages, chat_model, shown_generation, kept_extracts, not shown, citations,
+        answer_written, text,
     )
     if extracts_cut:
         warnings.insert(0, (
             f"Extraits trop longs : le code a arrêté leur recopie après {cap} tokens pour garder au moins {ANSWER_RESERVE_TOKENS} "
             "tokens à la réponse (dernier extrait raccourci ou retiré ; le passage complet est dans les sources)."
         ))
-    if shown and generation.truncated:  # after the checks of the text, which must not read the mark as a sentence of the answer
+    if shown and shown_generation.truncated:  # after the checks of the text, which must not read the mark as a sentence of the answer
         text = text.rstrip() + CUT_MARK
-    if abstained:
+    if abstained and mode == "extracts":
+        warnings.append(
+            f"Contrôle de pertinence par extrait : aucun des {len(judged_out)} extrait(s) vérifié(s) n'aide à répondre à la question. "
+            "La réponse du modèle n'est pas affichée ; consultez les passages ci-dessous ou reformulez la question."
+        )
+    elif abstained:
         warnings.append(
             "Contrôle de pertinence : les extraits retenus ne répondent pas directement à la question. La réponse du modèle "
             "n'est pas affichée ; consultez les passages ci-dessous ou reformulez la question."
         )
-    elif judge and not refused and judgment is None:
+    elif mode == "extracts" and not refused and judgment is None:
+        warnings.append("Le contrôle de pertinence par extrait n'a pas répondu clairement (OUI ou NON par extrait) : la réponse est "
+                        "affichée sans ce contrôle.")
+    elif mode == "on" and not refused and judgment is None:
         warnings.append("Le contrôle de pertinence n'a pas répondu clairement (OUI ou NON) : la réponse est affichée sans ce contrôle.")
+    elif judged_out and refused:
+        warnings.append(
+            f"Contrôle de pertinence par extrait : {len(judged_out)} extrait(s) jugé(s) hors sujet ; la réponse réécrite avec les autres "
+            "n'a aucun extrait vérifié mot pour mot : elle est remplacée par un refus."
+        )
+    elif judged_out:
+        total = len(judged_out) + sum(1 for extract in extracts if extract.useful)
+        warnings.append(
+            f"Contrôle de pertinence par extrait : {len(judged_out)} extrait(s) sur {total} jugé(s) hors sujet et retiré(s) ; "
+            "la réponse a été réécrite avec les autres."
+        )
+    if foreign and not refused:
+        warnings.append(
+            f"La réponse réécrite recopie un extrait qui n'avait pas été jugé utile : « {_short(foreign[0].text)} »{_more(foreign)}. "
+            "Vérifiez qu'il s'applique à la question."
+        )
     if removed:
         claims = [sentence for sentence in removed if not is_consequence(sentence)]
         consequences = len(removed) - len(claims)
@@ -947,7 +1064,7 @@ def answer_from_passages(
     return RagAnswer(
         question=question,
         text=text,
-        raw_text=generation.text,
+        raw_text=raw_text,
         extracts=extracts,
         refused=refused,
         passages=passages,
@@ -970,7 +1087,8 @@ def answer_from_passages(
 def render_footer(answer: RagAnswer) -> str:
     """Verified extracts, sources, warnings and the legal warning, added by the code after every answer."""
     lines = []
-    verified = answer.verified_extracts if not answer.abstained else []  # extracts judged off the point are not shown as support
+    # extracts judged off the point (all of them after an abstention, one by one with ANSWER_JUDGE=extracts) are not shown as support
+    verified = [extract for extract in answer.verified_extracts if extract.useful is not False] if not answer.abstained else []
     if verified:
         lines.append("Extraits vérifiés (recopiés mot pour mot des textes) :")
         for extract in verified:

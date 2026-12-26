@@ -20,7 +20,7 @@ spec = importlib.util.spec_from_file_location("ask", SCRIPT)
 ask = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(ask)
 
-LOCAL = Settings(ollama_base_url="http://localhost:11434", llm_model="qwen3:4b-instruct", embedding_model="bge-m3", answer_judge=False)
+LOCAL = Settings(ollama_base_url="http://localhost:11434", llm_model="qwen3:4b-instruct", embedding_model="bge-m3", answer_judge="off")
 REMOTE = dataclasses.replace(LOCAL, llm_backend="openai", llm_api_base_url="https://api.groq.com/openai/v1", llm_api_key_env="TEST_LLM_API_KEY")
 QUESTION = "Dois-je désigner un DPO ?"
 

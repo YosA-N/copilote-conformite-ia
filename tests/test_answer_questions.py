@@ -92,3 +92,18 @@ def test_sections_written_are_read_back_whole_when_resuming():
     assert "\n".join(previous["q01"][1]) == "\n".join(lines)
     assert "Raisonnement renvoyé par l'API (4 mots" in text and "raisonnement ≈ 4 mots" in text
     assert row == "| q01 | Dois-je désigner un DPO ? | 0/0 | non | — | 54 s |"
+
+
+def test_extracts_judged_off_the_point_are_listed_for_the_review():
+    from compliance_copilot.rag import Extract
+
+    answer = rag_answer()
+    answer.extracts = [Extract(1, "Le responsable du traitement désigne un délégué à la protection", True, 1, useful=True),
+                       Extract(2, "Les autorités de contrôle coopèrent entre elles dans les cas suivants", True, 2, useful=False)]
+    question = SimpleNamespace(id="q01", question="Dois-je désigner un DPO ?", expected=[])
+
+    lines = answer_questions.section(question, answer)
+
+    assert answer_questions.JUDGED_OUT_TITLE in lines
+    assert "- [2] « Les autorités de contrôle coopèrent entre elles dans les cas suivants »" in lines
+    assert not any("Le responsable du traitement désigne" in line for line in lines if line.startswith("- ["))
