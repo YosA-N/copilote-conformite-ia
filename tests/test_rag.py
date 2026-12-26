@@ -935,6 +935,16 @@ def test_no_useful_extract_gives_an_abstention(passages):
     assert "Extraits vérifiés" not in render_footer(answer)
 
 
+def test_an_abstention_does_not_claim_that_no_extract_was_found_in_the_passages(passages):
+    # e01 of the first replay: every verified extract judged off the point, and one more extract not found word for word
+    reply = two_extracts_reply(passages).replace("\n\nRÉPONSE", "\n- [3] « Une phrase que le passage ne contient pas du tout. »\n\nRÉPONSE")
+
+    answer = answer_from_passages(QUESTION, passages, ScriptedChatModel(reply, ["1 : NON\n2 : NON"]), judge="extracts")
+
+    assert answer.abstained and [extract.verified for extract in answer.extracts] == [True, True, False]
+    assert not any("retrouvé mot pour mot" in warning for warning in answer.warnings)
+
+
 REWRITTEN = f"EXTRAITS :\n- [1] « {ARTICLE_37} »\n\nRÉPONSE :\nOui, vous devez désigner un délégué [1]."
 
 

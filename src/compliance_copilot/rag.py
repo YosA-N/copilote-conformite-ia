@@ -1013,8 +1013,9 @@ def answer_from_passages(
     citations = check_citations(text, len(passages)) if shown else CitationCheck(cited=[], unknown=[])
     cited = sorted(set(citations.cited) | {extract.passage for extract in kept_extracts if extract.verified}) if shown else []
     warnings = _warnings(
-        found if found is not None else len(passages), passages, chat_model, shown_generation, kept_extracts, not shown, citations,
-        answer_written, text,
+        found if found is not None else len(passages), passages, chat_model, shown_generation,
+        extracts if abstained else kept_extracts,  # after an abstention, the verified extracts were found: do not say otherwise
+        not shown, citations, answer_written, text,
     )
     if extracts_cut:
         warnings.insert(0, (
