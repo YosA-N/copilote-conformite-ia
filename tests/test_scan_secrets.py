@@ -3,6 +3,7 @@ does not look like a secret to the scanner itself."""
 
 import importlib.util
 from pathlib import Path
+from types import SimpleNamespace
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "scan_secrets.py"
 spec = importlib.util.spec_from_file_location("scan_secrets", SCRIPT)
@@ -39,3 +40,37 @@ def test_ordinary_code_is_not_taken_for_a_secret():
     )
 
     assert scan_secrets.find_secrets(code, []) == []
+
+
+def test_all_scans_the_tracked_files_instead_of_the_staged_ones(monkeypatch, capsys):
+    """In CI nothing is staged: --all reads every tracked file."""
+    asked = []
+
+    def fake_git(*args):
+        asked.append(args)
+        if "--error-unmatch" in args:
+            return SimpleNamespace(stdout="", returncode=1)  # .env is not tracked
+        text = "clean.py\nleak.py\n" if "ls-files" in args else f"key: {GROQ_LIKE}" if args[-1].endswith("leak.py") else "x = 1"
+        return SimpleNamespace(stdout=text, returncode=0)
+
+    monkeypatch.setattr(scan_secrets, "git", fake_git)
+    monkeypatch.setattr(scan_secrets, "secret_values", lambda path: [])
+
+    assert scan_secrets.main(["--all"]) == 1
+    shown = capsys.readouterr().out
+    assert "leak.py : clé Groq" in shown and "clean.py" not in shown and GROQ_LIKE not in shown
+    assert not any("--cached" in args for args in asked)
+
+
+def test_a_file_that_cannot_be_read_blocks_the_scan(monkeypatch, capsys):
+    def fake_git(*args):
+        if args[0] == "show":
+            return SimpleNamespace(stdout="", returncode=128)
+        if "--error-unmatch" in args:
+            return SimpleNamespace(stdout="", returncode=1)
+        return SimpleNamespace(stdout="file.py\n", returncode=0)
+
+    monkeypatch.setattr(scan_secrets, "git", fake_git)
+    monkeypatch.setattr(scan_secrets, "secret_values", lambda path: [])
+
+    assert scan_secrets.main(["--all"]) == 1 and "file.py : illisible" in capsys.readouterr().out
