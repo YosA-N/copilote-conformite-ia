@@ -4,12 +4,12 @@ answer_questions.py --record saves, for every question, the passages given to th
 (eval/runs/answers_<version>.jsonl). This script gives that same text back to the code that follows the generation
 (extract verification, judge, checks), so that two relevance checks are compared on exactly the same passages and the
 same generations: only the judge changes. With --judge off, nothing is sent to any model. With a judge, only the judge
-itself is asked, with the model of .env (or --backend). The answers are written to eval/answers_<version>.md, in the
+itself is asked, with the model of the backend of the recorded run (--backend, required). The answers are written to eval/answers_<version>.md, in the
 format of answer_questions.py, so that compare_answers.py and review_summary.py read them; --resume keeps the answers
 already written (for example after a stop on the quota of an API).
 
 Usage, from the repository root (the question files of the recorded run):
-    .venv\\Scripts\\python scripts\\replay_answers.py --from v9a_remote --judge off --version v9b_remote --questions eval\\questions_v0.jsonl eval\\questions_offtopic_v0.jsonl
+    .venv\\Scripts\\python scripts\\replay_answers.py --from v9a_remote --judge off --backend openai --version v9b_remote --questions eval\\questions_v0.jsonl eval\\questions_offtopic_v0.jsonl
 """
 
 import argparse
@@ -97,7 +97,8 @@ def main() -> int:
     parser.add_argument("--judge", choices=sorted(JUDGES), required=True, help="contrôle de pertinence appliqué au rejeu")
     parser.add_argument("--version", required=True, help="suffixe du fichier écrit : eval/answers_<version>.md")
     parser.add_argument("--questions", type=Path, nargs="+", required=True, help="fichiers de questions de la série enregistrée")
-    parser.add_argument("--backend", choices=LLM_BACKENDS, help="modèle du juge, à la place de LLM_BACKEND (le même que la série d'origine)")
+    parser.add_argument("--backend", choices=LLM_BACKENDS, required=True,  # never guessed: it names the model in the header of the file
+                        help="moteur de la série d'origine (openai en mode distant, ollama en local) : modèle du juge et de l'en-tête")
     parser.add_argument("--chunks", type=Path, default=PROCESSED_DIR / "chunks.jsonl", help=argparse.SUPPRESS)
     parser.add_argument("--resume", action="store_true", help="garder les réponses déjà dans le fichier")
     args = parser.parse_args()
@@ -105,8 +106,7 @@ def main() -> int:
     record_path = aq.RUNS_DIR / f"answers_{args.source}.jsonl"
 
     settings = load_settings()
-    if args.backend:
-        settings = dataclasses.replace(settings, llm_backend=args.backend)
+    settings = dataclasses.replace(settings, llm_backend=args.backend)
     entries = aq.load_records(record_path)
     question_sets = [(path, load_questions(path)) for path in args.questions]
     questions = [question for _, loaded in question_sets for question in loaded]

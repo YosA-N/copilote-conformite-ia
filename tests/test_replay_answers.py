@@ -110,7 +110,7 @@ def test_replay_writes_an_answers_file_read_by_compare_answers(tmp_path, monkeyp
     aq.write_records(runs / "answers_v9a.jsonl", {"q01": recorded_entry()}, ["q01"])
     monkeypatch.setattr(aq, "RUNS_DIR", runs)
     monkeypatch.setattr(replay_answers, "EVAL_DIR", tmp_path)
-    monkeypatch.setattr(sys, "argv", ["replay_answers.py", "--from", "v9a", "--judge", "off", "--version", "v9b",
+    monkeypatch.setattr(sys, "argv", ["replay_answers.py", "--from", "v9a", "--judge", "off", "--backend", "openai", "--version", "v9b",
                                       "--questions", str(questions), "--chunks", str(chunks)])
     assert load_questions(questions)[0].expected == ["gdpr:art_37"]
 
@@ -120,3 +120,13 @@ def test_replay_writes_an_answers_file_read_by_compare_answers(tmp_path, monkeyp
     assert "**Rejeu** des générations de `eval/answers_v9a.md`" in text and "`scripts/replay_answers.py`" in text
     assert "| q01 | Dois-je désigner un DPO ? | 1/1 | non |" in text
     assert "Article attendu : RGPD art. 37 — passage [1]." in text
+    assert "API compatible OpenAI" in text and "Ollama" not in text  # the header names the model of the recorded run
+
+
+def test_the_backend_of_the_recorded_run_must_be_given(monkeypatch, capsys):
+    monkeypatch.setattr(sys, "argv", ["replay_answers.py", "--from", "v9a", "--judge", "off", "--version", "v9b", "--questions", "q.jsonl"])
+
+    with pytest.raises(SystemExit):
+        replay_answers.main()
+
+    assert "--backend" in capsys.readouterr().err
