@@ -123,7 +123,7 @@ def main() -> int:
     kept = {question.id: previous[question.id] for question in questions if question.id in previous}
     rows = {id_: row for id_, (row, _) in kept.items()}
     sections = {id_: lines for id_, (_, lines) in kept.items()}
-    shown = dataclasses.replace(settings, answer_judge=args.judge)  # the judge line of the header
+    shown = dataclasses.replace(settings, answer_judge_mode=args.judge)  # the judge line of the header
     extra = [
         f"- **Rejeu** des générations de `eval/answers_{args.source}.md` (`eval/runs/{record_path.name}`) : mêmes passages et même "
         f"texte écrit par le modèle ; seul le contrôle qui suit la génération change : {JUDGES[args.judge]}. Temps de recherche et de "

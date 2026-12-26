@@ -5,7 +5,7 @@ import dataclasses
 import pytest
 from conftest import FakeChatModel
 
-from compliance_copilot.config import judge_setting
+from compliance_copilot.config import Settings, judge_setting
 from compliance_copilot.index import SearchResult, search
 from compliance_copilot.llm import Generation
 from compliance_copilot.rag import (
@@ -991,10 +991,27 @@ def test_an_unreadable_verdict_of_each_extract_keeps_the_answer_with_a_warning(p
     assert any("par extrait n'a pas répondu clairement" in warning for warning in answer.warnings)
 
 
-def test_the_judge_setting_reads_on_off_and_extracts(monkeypatch):
-    for value, expected in (("extraits", "extracts"), ("EXTRACTS", "extracts"), ("non", "off"), ("1", "on")):
+def test_the_judge_setting_reads_auto_on_off_and_extracts(monkeypatch):
+    for value, expected in (("auto", "auto"), ("extraits", "extracts"), ("EXTRACTS", "extracts"), ("non", "off"), ("1", "on")):
         monkeypatch.setenv("ANSWER_JUDGE", value)
         assert judge_setting() == expected
     monkeypatch.setenv("ANSWER_JUDGE", "peut-être")
-    with pytest.raises(ValueError, match="utilisez on, off ou extracts"):
+    with pytest.raises(ValueError, match="utilisez auto, on, off ou extracts"):
         judge_setting()
+    monkeypatch.delenv("ANSWER_JUDGE")
+    assert judge_setting() == "auto"  # nothing written in .env
+
+
+@pytest.mark.parametrize(("mode", "local", "remote"), [
+    ("auto", "on", "extracts"),  # version 2: the judge of each extract was measured in remote mode only (eval/results_v9.md)
+    ("on", "on", "on"), ("off", "off", "off"), ("extracts", "extracts", "extracts"),  # a value written in .env is kept
+])
+def test_auto_uses_the_judge_of_each_extract_in_remote_mode_only(mode, local, remote):
+    settings = Settings(ollama_base_url="", llm_model="m", embedding_model="e", answer_judge_mode=mode)
+
+    assert settings.answer_judge == local
+    assert dataclasses.replace(settings, llm_backend="openai").answer_judge == remote
+
+
+def test_auto_is_the_default_of_the_settings():
+    assert Settings(ollama_base_url="", llm_model="m", embedding_model="e").answer_judge_mode == "auto"

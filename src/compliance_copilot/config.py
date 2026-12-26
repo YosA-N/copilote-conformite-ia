@@ -44,7 +44,8 @@ class Settings:
     # the language model adds the legal wording of the question before the search (session 7 ter); "auto", "on" or "off"
     search_rewrite_mode: str = "auto"
     reranker_model: str = "BAAI/bge-reranker-v2-m3"
-    answer_judge: str = "on"  # on: one verdict for all the verified extracts; extracts: one verdict per extract (v2); off
+    # relevance check of the extracts, a second short call: "auto", "on" (one verdict for all), "extracts" (one per extract) or "off"
+    answer_judge_mode: str = "auto"
     llm_backend: str = "ollama"  # "ollama" (local, the default) or "openai" (an OpenAI-compatible API: the remote mode)
     llm_api_base_url: str = DEFAULT_API_BASE_URL
     llm_api_model: str = DEFAULT_API_MODEL  # model used in remote mode; llm_model stays the local one
@@ -69,6 +70,14 @@ class Settings:
         return self.search_rewrite_mode == "on" or (self.search_rewrite_mode == "auto" and self.remote and self.search_rerank)
 
     @property
+    def answer_judge(self) -> str:
+        """The judge used in the chosen mode, on, extracts or off: auto is the judge of each extract in remote mode
+        (version 2, eval/results_v9.md) and the single verdict in local mode, where the other one was not measured."""
+        if self.answer_judge_mode != "auto":
+            return self.answer_judge_mode
+        return "extracts" if self.remote else "on"
+
+    @property
     def generation_model(self) -> str:
         """The model that writes the answers in the chosen mode: LLM_API_MODEL in remote mode, else LLM_MODEL."""
         return self.llm_api_model if self.remote else self.llm_model
@@ -79,15 +88,15 @@ def optional_int(value: str | None) -> int | None:
     return int(value) if value and value.strip() else None
 
 
-JUDGE_MODES = ("on", "off", "extracts")
+JUDGE_SETTINGS = ("auto", "on", "off", "extracts")
 
 
-def judge_setting(name: str = "ANSWER_JUDGE", default: str = "on") -> str:
-    """on (1, true, oui), off (0, false, non) or extracts (extraits); anything else is refused with a clear message."""
+def judge_setting(name: str = "ANSWER_JUDGE", default: str = "auto") -> str:
+    """auto, on (1, true, oui), off (0, false, non) or extracts (extraits); anything else is refused with a clear message."""
     value = os.getenv(name, default).strip().lower()
     value = {"1": "on", "true": "on", "oui": "on", "0": "off", "false": "off", "non": "off", "extraits": "extracts"}.get(value, value)
-    if value not in JUDGE_MODES:
-        raise ValueError(f"{name}={value!r} : utilisez on, off ou extracts.")
+    if value not in JUDGE_SETTINGS:
+        raise ValueError(f"{name}={value!r} : utilisez auto, on, off ou extracts.")
     return value
 
 
@@ -122,7 +131,7 @@ def load_settings() -> Settings:
         search_rerank_candidates=int(os.getenv("SEARCH_RERANK_CANDIDATES", "20")),
         search_rewrite_mode=switch_mode("SEARCH_REWRITE"),
         reranker_model=os.getenv("RERANKER_MODEL", "BAAI/bge-reranker-v2-m3").strip(),
-        answer_judge=judge_setting(),
+        answer_judge_mode=judge_setting(),
         llm_backend=os.getenv("LLM_BACKEND", "ollama").strip().lower(),
         llm_api_base_url=os.getenv("LLM_API_BASE_URL", DEFAULT_API_BASE_URL).rstrip("/"),
         llm_api_model=os.getenv("LLM_API_MODEL", DEFAULT_API_MODEL).strip(),
