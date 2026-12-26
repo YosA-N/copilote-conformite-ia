@@ -73,11 +73,12 @@ JUDGE_PROMPT = """Vous contrôlez le travail d'un assistant qui répond aux ques
 On vous donne une question et les extraits retenus par l'assistant. Ces extraits répondent-ils DIRECTEMENT à la question posée, c'est-à-dire qu'ils traitent de la situation précise de la question, et pas seulement d'un sujet voisin ?
 Répondez par un seul mot : OUI ou NON."""
 # Version 2 (ANSWER_JUDGE=extracts): one verdict per verified extract, so that one extract off the point no longer
-# hides the others; the answer is then written with the useful extracts only. Validated by the author on 28/11/2026.
+# hides the others; the answer is then written with the useful extracts only. Wording validated by the author on 26/12/2026.
 EXTRACT_JUDGE_PROMPT = """Vous contrôlez le travail d'un assistant qui répond aux questions sur le RGPD et l'AI Act à partir d'extraits de ces textes.
 On vous donne une question et des extraits numérotés, chacun avec sa source. Pour chaque extrait, dites s'il aide à répondre à la question : il énonce une règle, une obligation, un droit, une interdiction, une condition, une exception, une définition ou un délai qui s'applique à la situation décrite, ou à l'une des parties de la question.
 Un extrait qui donne une condition, une exception, une limite ou un délai d'une règle utile est lui-même utile : répondez OUI.
-Répondez NON si l'extrait traite seulement d'un sujet voisin ou d'une situation différente. Un extrait qui impose une obligation à un autre acteur (par exemple le fournisseur de l'outil utilisé) est utile s'il concerne la situation décrite : répondez OUI ; la réponse dira qui porte l'obligation.
+Un extrait qui impose une obligation à un autre acteur (par exemple le fournisseur de l'outil utilisé) est utile s'il concerne la situation décrite : répondez OUI ; la réponse dira qui porte l'obligation.
+Répondez NON si l'extrait traite seulement d'un sujet voisin ou d'une situation différente.
 Répondez sur une ligne par extrait, dans l'ordre, sous la forme « 1 : OUI » ou « 1 : NON », sans autre texte."""
 EXTRACT_VERDICT = re.compile(r"^[\s*_>•-]*(\d+)[\s*_.]*[:.)–-][\s*_]*(OUI|NON)\b", re.IGNORECASE | re.MULTILINE)
 JUDGE_MODES = ("on", "off", "extracts")
