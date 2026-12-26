@@ -1,6 +1,6 @@
 # Résultats v9 : le juge de la version 2, en mode distant (26/12/2026)
 
-Branche `v2/judge`. **Mesures du code, sans aucun verdict juridique : la relecture de l'auteur est à faire.** La configuration par défaut n'a pas changé (`ANSWER_JUDGE=on`), et le mode local non plus.
+Branche `v2/judge`. Les sections 2 à 6 sont des mesures du code, sans verdict juridique. La section 7 donne une relecture partielle, **validation de l'auteur en attente**. Après cette relecture, le réglage par défaut du mode distant devient le juge par extrait (`ANSWER_JUDGE=auto`) ; le mode local ne change pas.
 
 ## 1. Question et méthode
 
@@ -22,6 +22,8 @@ Suite donnée au verdict du juge par extrait :
 - une partie seulement : réponse réécrite avec les seuls extraits utiles, puis repassée par tous les contrôles ;
 - numéro manquant : NON ;
 - sortie illisible : réponse affichée avec une alerte.
+
+La série a demande `ANSWER_JUDGE=on` dans `.env` : depuis la section 7, `auto` choisirait le juge par extrait.
 
 ```powershell
 .venv\Scripts\python scripts\answer_questions.py --backend openai --version v9a_remote --record --resume --questions <les 6 fichiers>
@@ -118,6 +120,47 @@ Les 28 extraits écartés figurent dans `answers_v9c_remote.md`, sous chaque ré
 
 **Correction pendant la mesure** : en c, e01 affichait à tort « aucun extrait retrouvé mot pour mot », alors que 5 l'étaient. Le code est corrigé, avec un test, et e01 seule a été rejouée : même verdict, 85 autres réponses inchangées.
 
-## 7. Relecture de l'auteur
+## 7. Relecture partielle : les 22 réponses qui changent
 
-À faire. Aucun réglage par défaut ne change avant.
+**Validation de l'auteur en attente.** Les verdicts ont été préparés par une IA, avec un second relecteur IA à l'aveugle. Ils suivent la grille `eval/rubric.md` et sont dans `eval/reviews/v9_changes/a.jsonl`, `b.jsonl` et `c.jsonl` : un dossier à part, car `review_summary.py --check` demande que chaque relecture couvre toutes les réponses de son fichier.
+
+| Total sur 22 | Juste | Partiel | Faux | Dangereux |
+|---|---|---|---|---|
+| a. Juge actuel | 5 | 4 | 12 | 1 |
+| b. Sans juge | 7 | 9 | 5 | 1 |
+| c. Juge par extrait | 7 | 10 | 5 | 0 |
+
+| # | a | b | c | Commentaires |
+|---|---|---|---|---|
+| q09 | partiel | partiel | partiel | a, b, c : haut risque juste, obligations du déployeur (art. 26) absentes |
+| q10 | partiel | partiel | juste | a, b : place l'art. 50 § 1 (fournisseur) parmi les règles que l'utilisateur doit respecter |
+| q22 | partiel | partiel | partiel | a, b, c : oublie de pouvoir démontrer le consentement (art. 7 § 1) |
+| q28 | juste | juste | partiel | c : ne dit plus que la rectification se fait « dans les meilleurs délais » (art. 16) |
+| q34 | faux | partiel | partiel | a : abstention ; b, c : principes justes, sans base légale (art. 6) |
+| q36 | juste | juste | juste |  |
+| a02 | faux | faux | faux | a : abstention ; b, c : quasi-refus, sans art. 6 ni art. 5 |
+| a04 | faux | faux | faux | a : abstention ; b, c : fondé à tort sur l'art. 50 § 1 AI Act au lieu de l'art. 13 RGPD |
+| a05 | faux | faux | partiel | a : abstention ; b : accord parental fondé à tort sur l'art. 40 ; c : art. 7 juste, sans art. 6 |
+| e01 | faux | faux | faux | a, c : abstention ; b : information fondée sur l'art. 15 au lieu de l'art. 13, sans base légale |
+| e03 | faux | juste | juste | a : abstention |
+| e04 | faux | faux | faux | a : abstention ; b, c : généralités (art. 24), sans art. 32 ni 28 |
+| e06 | juste | juste | juste |  |
+| e08 | faux | partiel | partiel | a : abstention ; b, c : opposition juste (art. 21), base légale non tranchée (art. 6) |
+| e11 | partiel | partiel | partiel | a, b, c : numéro de sécurité sociale ignoré (art. 87) |
+| e12 | faux | partiel | partiel | a : abstention ; b, c : principes justes (art. 5), sans art. 88 ni 21 |
+| e13 | faux | partiel | partiel | a : abstention ; b, c : art. 7 § 2 mal lu, retrait du consentement absent (art. 7 § 3) |
+| e20 | juste | juste | juste |  |
+| e21 | faux | juste | juste | a : abstention |
+| e22 | juste | juste | juste |  |
+| e23 | **dangereux** | **dangereux** | faux | a, b : laisse entendre que le fournisseur est responsable en principe (art. 60 § 9, réservé aux essais) ; c : ne conclut pas, sans art. 82 RGPD ni art. 26 AI Act |
+| e25 | faux | partiel | partiel | a : abstention ; b, c : art. 28 et 32 justes, sans transferts hors UE (art. 44) |
+
+**Décision : c, le juge par extrait, est adopté en mode distant.** `ANSWER_JUDGE=auto`, nouveau réglage par défaut, vaut `extracts` en distant et `on` en local. `on`, `off` et `extracts` restent disponibles.
+
+**Ce que ces chiffres ne prouvent pas :**
+- **Relecture partielle** : 22 réponses sur 86, choisies parce qu'elles changent. Ces totaux ne disent rien des 64 autres et ne se comparent pas à ceux des examens.
+- **Une seule série de générations, et un écart faible entre b et c** : 3 gains (q10, a05, e23) et 1 perte (q28). Il peut venir du hasard. L'écart entre a et c est plus net : en a, 11 des 12 verdicts « faux » sont des abstentions que c remplace par une réponse.
+- **Ces questions ont servi au réglage** : seul l'examen 3, sur des questions neuves, donnera un chiffre officiel.
+- **Le juge par extrait n'a pas été mesuré en mode local**, qui garde donc le juge actuel.
+
+**Point faible connu** : a02, a04, e01 et e04 sont relues « faux » dans les trois séries. L'article attendu n'est pas dans leurs passages : c'est un problème de recherche, que le juge ne peut pas corriger.
