@@ -4,6 +4,7 @@ import hashlib
 import json
 import math
 import re
+import socket
 from pathlib import Path
 
 import pytest
@@ -14,6 +15,17 @@ from compliance_copilot.llm import Generation
 from compliance_copilot.sources import SOURCES
 
 FIXTURES = Path(__file__).parent / "fixtures"
+
+
+@pytest.fixture(autouse=True)
+def no_network(monkeypatch):
+    """No test may reach the network (Groq, Ollama…): a connection attempt fails at once, with its address."""
+
+    def refuse(self, address):
+        raise AssertionError(f"a test tried to connect to {address}: tests must stay offline")
+
+    monkeypatch.setattr(socket.socket, "connect", refuse)
+    monkeypatch.setattr(socket.socket, "connect_ex", refuse)
 
 
 class FakeEmbedder:
@@ -44,6 +56,8 @@ class FakeChatModel:
     """Writes a fixed answer, in pieces of 3 characters, like a streamed model would (one piece counts as one token).
 
     With `replies`, each call writes the next reply (for the answer asked after the code stopped the extracts)."""
+
+    remote, provider = False, "Ollama"  # local, like the default model: a test of the remote mode sets them
 
     def __init__(self, reply: str = "Oui [1].", truncated: bool = False, num_ctx: int = 8192, max_tokens: int = 700,
                  replies: list[str] | None = None):
