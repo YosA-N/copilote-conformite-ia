@@ -71,3 +71,10 @@ def test_every_command_of_the_documentation_names_a_script_that_exists():
     for page in [page for page in PAGES if page.name != "CLAUDE.md"]:  # CLAUDE.md also names scripts still to be written
         for name in re.findall(r"scripts[\\/](\w+\.py)", page.read_text(encoding="utf-8")):
             assert (ROOT / "scripts" / name).exists(), f"{page.name}: {name}"
+
+
+def test_no_command_of_the_documentation_overwrites_reviewed_answers():
+    """answer_questions.py replaces eval/answers_<version>.md: an example must not name a version that has been reviewed."""
+    for page in PAGES:
+        for version in re.findall(r"answer_questions\.py[^\n`]*--version (\w+)", page.read_text(encoding="utf-8")):
+            assert not (ROOT / "eval" / f"answers_{version}.md").exists(), f"{page.name}: --version {version}"
