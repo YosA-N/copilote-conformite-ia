@@ -1,6 +1,6 @@
 # Résultats v10 : améliorer la recherche en mode distant (nuit du 26 au 27/12/2026)
 
-Branche `v2/search`, créée depuis `v2/judge`. **Résultat : aucune des 3 améliorations testées ne passe le critère ; aucune n'est recommandée.** Le réglage par défaut ne change pas.
+Branche `v2/search`, créée depuis `v2/judge`. **Résultat : aucune des 3 améliorations testées ne passe le critère, ni l'essai suivant à 8 passages (section 7) ; rien n'est recommandé.** Le réglage par défaut ne change pas.
 
 ## 1. Critère de choix, écrit avant les mesures
 
@@ -125,7 +125,7 @@ Avec 763 passages seulement, une recherche exacte coûterait très peu. Ce ne se
 ## 6. Recommandation
 
 1. **Ne rien changer à la recherche** pour l'instant.
-2. **Une seule piste à tester ensuite, si l'auteur est d'accord : donner 8 passages au lieu de 5 au modèle distant.** Le diagnostic la suggère : après le reranker, 4 articles attendus manquants sont entre la 6e et la 8e place (e13, a05, q14, e15). Avec 8 passages, l'espace manque moins et rien n'a besoin de sortir.
+2. **Une seule piste à tester ensuite, si l'auteur est d'accord : donner 8 passages au lieu de 5 au modèle distant** (testée depuis : section 7, critère non rempli). Le diagnostic la suggère : après le reranker, 4 articles attendus manquants sont entre la 6e et la 8e place (e13, a05, q14, e15). Avec 8 passages, l'espace manque moins et rien n'a besoin de sortir.
    - 8 passages avaient été écartés en séance 6, mais pour le modèle local : plus lent, des passages retirés faute de contexte, et rien de plus trouvé sur les 32 questions d'alors (`CLAUDE.md`, « Recherche retenue »).
    - Risque : plus de texte peut distraire le modèle, et le quota de Groq serait consommé plus vite. Il faudrait donc générer des réponses et les relire avant d'adopter ce réglage.
 3. **Piste de fond** : l'article 6 du RGPD manque dans 8 questions qui ne parlent pas de base légale. C'est un article implicite, que la recherche par ressemblance trouve mal.
@@ -156,3 +156,21 @@ Mêmes termes de reformulation enregistrés, même juge par extrait. La comparai
 - aucune réponse coupée.
 
 **Même prometteur, l'essai ne change pas le réglage** : ces mesures ne disent pas si les réponses sont justes. L'auteur les relit, puis décide.
+
+### Résultat de l'étape A : le critère n'est pas rempli, l'étape B n'est pas lancée
+
+Mesure du 27/12/2026, avec les scores du reranker déjà en cache. **0 requête à Groq.**
+
+| | 5 passages (référence) | 8 passages, `LLM_NUM_CTX=9600` | 8 passages, contexte actuel (8192) | 8 passages, sans limite |
+|---|---|---|---|---|
+| Articles attendus trouvés (sur 99) | 71 | **75** | 73 | 75 |
+| Questions servies (sur 73) | 63 | **63** | 63 | 63 |
+| Questions gagnées / perdues | — | 0 / 0 | 0 / 0 | 0 / 0 |
+| Questions qui reçoivent bien les 8 passages | — | 70 sur 73 | 37 sur 73 | 73 sur 73 |
+
+- **Aucune question servie de plus**, alors que le critère en demandait au moins 2.
+- **4 articles attendus de plus, pour des questions déjà servies** : q14, a05 et e13 (RGPD art. 6), e15 (RGPD art. 44). Ces questions avaient déjà un de leurs articles attendus ; elles en auraient un second.
+- **La limite du contexte compte** : avec le réglage actuel (8192), la moitié des questions ne recevraient pas les 8 passages.
+- Pour 3 questions (q05, q26, e21), un candidat sur 20 n'avait pas de score en cache, à cause de l'index approximatif (section 5) ; il est ignoré.
+
+**Recommandation : garder 5 passages.** 8 passages ne servent aucune question de plus. Ils pourraient rendre quelques réponses plus complètes, surtout sur la base légale, mais cela reste à prouver : seules des réponses générées puis relues le diraient, et le critère fixé d'avance ne prévoyait pas de les lancer dans ce cas.
