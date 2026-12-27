@@ -245,11 +245,11 @@ copy .env.example .env                                 # créer sa configuration
 .venv\Scripts\python scripts\evaluate_retrieval.py     # mesurer hit@1 et hit@5
 .venv\Scripts\python scripts\ask.py "question"         # poser une question (réponse + sources)
 .venv\Scripts\python -m streamlit run scripts\app.py   # page web, sur cet ordinateur seulement (après : pip install -e .[web])
-.venv\Scripts\python scripts\answer_questions.py --version v3   # écrire eval/answers_v3.md (12 questions)
-.venv\Scripts\python scripts\answer_questions.py --questions eval\questions_v1.jsonl --version heldout_v3   # poser un autre fichier de questions
+.venv\Scripts\python scripts\answer_questions.py --version essai   # écrire eval/answers_essai.md (12 questions) ; nom nouveau à chaque fois : sans --resume, un fichier existant est remplacé
+.venv\Scripts\python scripts\answer_questions.py --questions eval\questions_v1.jsonl --version essai_v1   # poser un autre fichier de questions
 .venv\Scripts\python scripts\review_summary.py --check        # tableau des verdicts des relectures (eval\reviews\*.jsonl)
 .venv\Scripts\python scripts\check_api.py --model qwen/qwen3.8-27b --reasoning-effort none   # séance 7 : un appel d'essai à l'API, limites du compte
-.venv\Scripts\python scripts\answer_questions.py --backend openai --model qwen/qwen3.8-27b --reasoning-effort none --version v4_big_qwen27b   # réponses par l'API (--resume pour reprendre)
+.venv\Scripts\python scripts\answer_questions.py --backend openai --model qwen/qwen3.8-27b --reasoning-effort none --version essai_distant   # réponses par l'API (--resume pour reprendre)
 .venv\Scripts\python scripts\compare_answers.py v4=eval\answers_v4.md,eval\answers_heldout_v4.md qwen27b=eval\answers_v4_big_qwen27b.md,eval\answers_heldout_v4_big_qwen27b.md   # comparer des séries de réponses
 .venv\Scripts\python scripts\compare_retrieval.py --repeat 3    # comparer les configurations de recherche (v0 et v1) ; --rerank ajoute le reranker
 .venv\Scripts\python scripts\compare_models.py ministral-3:3b qwen3:4b-instruct   # comparer les modèles sur les mêmes passages (option --prompt-file : comparer un autre prompt)
