@@ -88,7 +88,7 @@ flowchart TD
 | Examen final, 26 questions, une passe | 10 / 22 | 9 / 2 / 14 / 1 | 13 / 1 / 11 / 1 |
 | Examen 2, 28 questions, moyenne de 3 passes | local 15 / 24, distant 19 à 20 / 24 | 6,0 / 2,0 / 13,7 / 6,3 | 13,3 / 2,0 / 11,7 / 1,0 |
 
-Sources : `README.md`, section « Résultats » ; `eval/results_v5.md` ; `eval/results_v7.md`, sections 5 et 7.
+Sources : `docs/resultats.md`, section « Résultats » ; `eval/results_v5.md` ; `eval/results_v7.md`, sections 5 et 7.
 
 **Ce que ces examens montrent :**
 - **Le mode local n'est pas fiable pour de vraies questions** : 6,3 réponses dangereuses sur 28 en moyenne.
@@ -116,4 +116,4 @@ Le juge par extrait n'a pas encore passé d'examen. Une relecture partielle des 
 
 ## 6. Reproduire
 
-Les commandes figurent dans le `README.md`. Les questions, les réponses brutes et les relectures sont dans `eval/`. Les réponses du modèle ne sont jamais retouchées.
+Les commandes figurent dans `docs/utilisation.md` et `docs/mode_distant.md`. Les questions, les réponses brutes et les relectures sont dans `eval/`. Les réponses du modèle ne sont jamais retouchées.
