@@ -7,7 +7,7 @@ Tout est gardé tel quel, y compris les mauvais résultats. **Les réponses du m
 1. [`rubric.md`](rubric.md) : la grille de relecture et ses quatre verdicts.
 2. [`results_v7.md`](results_v7.md) : l'examen 2, le dernier examen terminé.
 3. [`results_v10.md`](results_v10.md) : des idées mesurées puis abandonnées, avec un critère écrit avant la mesure.
-4. [`protocol_exam3.md`](protocol_exam3.md) : les règles de l'examen 3, en cours.
+4. [`protocol_exam3.md`](protocol_exam3.md) : les règles de l'examen 3, en cours ([questions et articles attendus](results_v11.md)).
 
 ## Les fichiers
 
@@ -29,6 +29,7 @@ Tout est gardé tel quel, y compris les mauvais résultats. **Les réponses du m
 | `questions_v1.jsonl` | 20 | Réglage, depuis la séance 6 |
 | `questions_v2.jsonl`, `questions_author.jsonl` | 20 + 6 | Examen final (17/11/2026), puis réglage |
 | `questions_exam2.jsonl` | 28 | Examen 2 (24 et 27/11/2026), vues depuis |
+| `questions_exam3.jsonl` | 28 | Examen 3, en cours : ne sert à aucun réglage |
 
 Une question d'examen ne sert qu'une fois : après la relecture, elle est connue et ne mesure plus rien de neuf.
 
