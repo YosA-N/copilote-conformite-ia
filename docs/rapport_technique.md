@@ -92,7 +92,7 @@ Sources : `README.md`, section « Résultats » ; `eval/results_v5.md` ; `eval/r
 
 ### Version 2
 
-Le juge par extrait n'a pas encore passé d'examen. Une relecture partielle des 22 réponses qui changent donne 7 / 10 / 5 / 0, contre 5 / 4 / 12 / 1 avec l'ancien juge (`eval/results_v9.md`, section 7). **Validation de l'auteur en attente** : ces verdicts ont été préparés par une IA, avec un second relecteur IA à l'aveugle. Ils portent sur une seule série de réponses et sur des questions de réglage. Seul un prochain examen donnera un chiffre officiel.
+Le juge par extrait n'a pas encore passé d'examen. Une relecture partielle des 22 réponses qui changent donne 7 / 10 / 5 / 0, contre 5 / 4 / 12 / 1 avec l'ancien juge (`eval/results_v9.md`, section 7). Ces verdicts ont été préparés par une IA, avec un second relecteur IA à l'aveugle, puis **validés par l'auteur le 27/12/2026**. Ils portent sur une seule série de réponses et sur des questions de réglage. Seul un prochain examen donnera un chiffre officiel.
 
 ## 5. Limites
 
