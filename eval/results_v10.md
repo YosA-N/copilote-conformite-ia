@@ -131,3 +131,28 @@ Avec 763 passages seulement, une recherche exacte coûterait très peu. Ce ne se
 3. **Piste de fond** : l'article 6 du RGPD manque dans 8 questions qui ne parlent pas de base légale. C'est un article implicite, que la recherche par ressemblance trouve mal.
 
 **Limites** : une seule série de reformulations, celles enregistrées en v9a. D'autres termes donneraient d'autres rangs. Ces 73 questions ont déjà servi au réglage.
+
+## 7. Essai suivant : 8 passages en mode distant (critère écrit avant les mesures)
+
+L'auteur a donné son accord le 27/12/2026. Cette partie a été commitée avant toute mesure sur 8 passages.
+
+**Ce qui change** : `SEARCH_K=8` au lieu de 5, en mode distant seulement. Les 5 premiers passages restent les mêmes ; 3 s'ajoutent.
+
+**Contrainte réelle** : le niveau gratuit de Groq accepte 8 000 tokens par minute, donc une requête ne peut pas dépasser ce total, réponse comprise (2 000 tokens réservés). Sur les 86 prompts enregistrés, un token vaut au moins 3,74 caractères. La limite est donc fixée à `LLM_NUM_CTX=9600` pour cet essai : `fit_passages` retire les derniers passages qui ne tiennent pas, comme aujourd'hui.
+
+**Étape A, la recherche, sans appel à Groq.** On compte les articles attendus présents **après** ce retrait. On passe à l'étape B seulement si :
+- au moins **2 questions servies de plus** que les 63 de la référence ;
+- aucune question perdue.
+
+**Étape B, les réponses, dans la limite de 100 requêtes par jour.** Questions posées :
+1. toutes celles qui gagnent un article attendu à l'étape A ;
+2. les 13 questions sans article attendu, pour vérifier que plus de texte ne pousse pas à répondre hors sujet ;
+3. un groupe témoin : une question sur 5 parmi les autres, dans l'ordre des fichiers.
+
+Mêmes termes de reformulation enregistrés, même juge par extrait. La comparaison se fait avec les réponses à 5 passages de `answers_v9c_remote.md`. L'essai est jugé prometteur seulement si :
+- les **13 questions sans article attendu sont toujours refusées** ;
+- un extrait vérifié vient du nouvel article attendu dans **au moins la moitié** des questions du groupe 1 ;
+- **au plus 1** question du groupe témoin passe d'une réponse à un refus ou à une abstention ;
+- aucune réponse coupée.
+
+**Même prometteur, l'essai ne change pas le réglage** : ces mesures ne disent pas si les réponses sont justes. L'auteur les relit, puis décide.
