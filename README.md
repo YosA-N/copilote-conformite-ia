@@ -136,6 +136,23 @@ Chaque version est relue par un humain avec la même grille, décrite dans `eval
 
 Ces chiffres portent sur les 12 questions qui ont servi à régler le système : ils sont donc optimistes. À l'examen final, sur 26 questions jamais vues, le modèle local obtient 9 justes, 2 partielles, 14 fausses et 1 dangereuse (section [Résultats](#résultats)).
 
+## Page web (sur votre ordinateur seulement)
+
+```powershell
+.venv\Scripts\python -m pip install -e .[web]              # une seule fois : ajoute Streamlit
+.venv\Scripts\python -m streamlit run scripts\app.py       # ouvre la page : http://localhost:8501
+```
+
+Lancez la seconde commande **depuis la racine du projet** : c'est là que se trouvent les réglages de la page (`.streamlit\config.toml`). Pour arrêter la page, appuyez sur Ctrl+C dans le terminal.
+
+La page pose la question au même cœur que `ask.py`, avec les mêmes contrôles : elle n'ajoute aucune règle. Elle montre la réponse, **les phrases exactes de la loi en marge**, un lien EUR-Lex par article, les alertes et l'avertissement juridique.
+
+- **Deux modes, au choix dans la page.** « En ligne, chez Groq » est choisi au départ, car il a donné de meilleures réponses à l'examen 2 : la question part alors sur Internet (voir [Mode distant](#mode-distant-optionnel)). « Sur cet ordinateur » est une démo hors ligne, aux réponses peu fiables. Ce choix ne change pas `.env`.
+- **Visible de votre ordinateur seulement** : la page n'écoute que l'adresse `localhost`. Si on la lance avec une adresse ouverte au réseau, elle s'arrête.
+- **Rien n'est gardé** : aucune question n'est enregistrée, et les statistiques d'usage de Streamlit sont désactivées.
+- **La clé de l'API reste dans `.env`** : la page dit seulement si elle est présente.
+- Chaque question est indépendante : la page ne se souvient pas de la question précédente.
+
 ## Résultats
 
 Des mesures à lire ensemble : les **questions de réglage** ont servi à régler le copilote (elles sont donc optimistes) ; l'**examen final** (une seule passe) et l'**examen 2** (3 passes par mode, verdicts en moyenne) portent sur des questions qu'il n'avait jamais vues, sans rien changer pendant l'examen. Détail : [`eval/results_v5.md`](eval/results_v5.md) (examen final), [`eval/results_v6.md`](eval/results_v6.md) (séance 7 ter) et [`eval/results_v7.md`](eval/results_v7.md) (examen 2).
