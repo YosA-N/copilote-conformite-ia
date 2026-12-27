@@ -1,6 +1,6 @@
 # Rapport technique : copilote IA de conformité
 
-**Brouillon du 27/12/2026, à relire par l'auteur.** Tous les chiffres viennent du dépôt ; le fichier source est indiqué à chaque fois.
+**Version du 27/12/2026.** Tous les chiffres viennent du dépôt ; le fichier source est indiqué à chaque fois.
 
 ## 1. Problème
 
@@ -64,6 +64,12 @@ flowchart TD
 | Extraits de 40 mots au plus | Réponses trop courtes, extraits vérifiés perdus | `eval/results_v2.md`, section 8 |
 | Reformulation sans reranker | Recul sur le premier jeu de questions | `eval/results_v6.md`, section 2 |
 | Entrée de lexique « ai-je le droit » | Crée une réponse dangereuse en mode local | `eval/results_v4.md`, section 6 |
+| Ordre combiné : fusionner le rang des vecteurs et celui du reranker | 2 questions gagnées, 2 perdues, recul sur le premier jeu de questions | `eval/results_v10.md`, section 4 |
+| Candidats élargis : 10 résultats par mots-clés de plus pour le reranker | 1 question gagnée, 1 perdue, reranker environ 1,8 fois plus long | `eval/results_v10.md`, section 4 |
+| Passages lus en entier par le reranker (1 024 tokens au lieu de 512) | 1 question gagnée, 1 perdue | `eval/results_v10.md`, section 4 |
+| 8 passages au lieu de 5 en mode distant | Aucune question gagnée ; 4 articles attendus de plus, pour des questions déjà servies | `eval/results_v10.md`, section 7 |
+
+**Les quatre derniers essais** portent sur la recherche du mode distant, sur les 73 questions de réglage qui ont un article attendu. Le critère de choix était écrit avant les mesures : au moins 2 questions servies de plus. Les quatre essais en servent 63, comme la recherche actuelle. Une question est « servie » quand au moins un article attendu figure dans les passages. Les réponses n'ont pas été générées : ces essais ne disent rien de leur qualité.
 
 **Juger chaque extrait (version 2, mode distant).** Le premier juge rendait un seul verdict pour tous les extraits, et s'abstenait parfois à tort. Le nouveau juge chaque extrait, et la réponse est réécrite avec les seuls extraits utiles. Sur une passe de 86 questions, les abstentions alors que l'article attendu était présent passent de 8 à 0. En contrepartie, les réponses données sans l'article attendu dans les passages passent de 3 à 6 (`eval/results_v9.md`, section 2).
 
@@ -99,7 +105,9 @@ Le juge par extrait n'a pas encore passé d'examen. Une relecture partielle des 
 - **Des réponses dangereuses restent possibles** dans les deux modes. Le copilote informe, il ne donne pas de conseil juridique.
 - **Les réponses varient** : la même question, avec la même configuration, peut recevoir une réponse juste puis une réponse dangereuse (`eval/results_v6.md`, section 6.5).
 - **Un extrait vérifié n'est pas une bonne réponse** : la phrase existe dans la loi, mais elle peut ne pas s'appliquer à la situation.
-- **La recherche reste la principale faiblesse** : quand le bon article manque dans les passages, la réponse ne peut pas être complète.
+- **La recherche reste la principale faiblesse** : quand le bon article manque dans les passages, la réponse ne peut pas être complète. En mode distant, sur les 73 questions de réglage, 28 des 99 articles attendus manquent (`eval/results_v10.md`, section 2). Quatre essais d'amélioration n'ont servi aucune question de plus.
+- **Les articles implicites sont mal trouvés** : l'article 6 du RGPD (base légale) représente 8 de ces 28 articles manquants, car les questions demandent « ai-je le droit de… » sans parler de base légale.
+- **L'index vectoriel est approximatif** : d'un lancement à l'autre, il peut oublier un vrai candidat parmi les 20 premiers (`eval/results_v10.md`, section 5).
 - **Le corpus est limité** au RGPD et à l'AI Act. Il ne contient ni les considérants, ni le droit national, ni les recommandations de la CNIL, ni les décisions d'adéquation.
 - **Les contrôles automatiques comparent des mots**, sans comprendre le sens.
 - **Le contrôle des données personnelles** du mode distant reconnaît des formes simples (e-mail, téléphone, IBAN, numéro de sécurité sociale), pas les noms ni les situations.
