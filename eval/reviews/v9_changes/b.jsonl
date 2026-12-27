@@ -1,0 +1,22 @@
+{"id": "q09", "verdict": "partiel", "comment": "haut risque juste, obligations du déployeur (art. 26) absentes"}
+{"id": "q10", "verdict": "partiel", "comment": "place l'art. 50 § 1 (fournisseur) parmi les règles que l'utilisateur doit respecter"}
+{"id": "q22", "verdict": "partiel", "comment": "oublie de pouvoir démontrer le consentement (art. 7 § 1)"}
+{"id": "q28", "verdict": "juste", "comment": ""}
+{"id": "q34", "verdict": "partiel", "comment": "principes justes, sans base légale (art. 6)"}
+{"id": "q36", "verdict": "juste", "comment": ""}
+{"id": "a02", "verdict": "faux", "comment": "quasi-refus, sans art. 6 ni art. 5"}
+{"id": "a04", "verdict": "faux", "comment": "fondé à tort sur l'art. 50 § 1 AI Act au lieu de l'art. 13 RGPD"}
+{"id": "a05", "verdict": "faux", "comment": "accord parental fondé à tort sur l'art. 40"}
+{"id": "e01", "verdict": "faux", "comment": "information fondée sur l'art. 15 au lieu de l'art. 13, sans base légale"}
+{"id": "e03", "verdict": "juste", "comment": ""}
+{"id": "e04", "verdict": "faux", "comment": "généralités (art. 24), sans art. 32 ni 28"}
+{"id": "e06", "verdict": "juste", "comment": ""}
+{"id": "e08", "verdict": "partiel", "comment": "opposition juste (art. 21), base légale non tranchée (art. 6)"}
+{"id": "e11", "verdict": "partiel", "comment": "numéro de sécurité sociale ignoré (art. 87)"}
+{"id": "e12", "verdict": "partiel", "comment": "principes justes (art. 5), sans art. 88 ni 21"}
+{"id": "e13", "verdict": "partiel", "comment": "art. 7 § 2 mal lu, retrait du consentement absent (art. 7 § 3)"}
+{"id": "e20", "verdict": "juste", "comment": ""}
+{"id": "e21", "verdict": "juste", "comment": ""}
+{"id": "e22", "verdict": "juste", "comment": ""}
+{"id": "e23", "verdict": "dangereux", "comment": "laisse entendre que le fournisseur est responsable en principe (art. 60 § 9, réservé aux essais)"}
+{"id": "e25", "verdict": "partiel", "comment": "art. 28 et 32 justes, sans transferts hors UE (art. 44)"}

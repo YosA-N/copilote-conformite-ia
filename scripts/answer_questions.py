@@ -4,6 +4,8 @@ The answers are written as they come, without any change, so that a person can r
 The same pipeline as scripts/ask.py is used. Run scripts/build_index.py first.
 The file is rewritten after every answer, so that nothing is lost if the run stops (for example when the
 quota of an API is used up); --resume then keeps the answers already in the file and asks the other questions.
+With --record, what the model was given and wrote is also saved to eval/runs/answers_<version>.jsonl, so that
+scripts/replay_answers.py can replay the same generations with another relevance check (judge), without asking the model again.
 
 Usage, from the repository root:
     .venv\\Scripts\\python scripts\\answer_questions.py [--version v1]
@@ -13,6 +15,7 @@ Usage, from the repository root:
 
 import argparse
 import dataclasses
+import hashlib
 import json
 import re
 import sys
@@ -30,6 +33,7 @@ from compliance_copilot.rerank import make_reranker, resolve_search
 from compliance_copilot.sources import SOURCES
 
 QUESTION_FILES = [EVAL_DIR / "questions_v0.jsonl", EVAL_DIR / "questions_offtopic_v0.jsonl"]
+RUNS_DIR = EVAL_DIR / "runs"  # generations saved with --record, for scripts/replay_answers.py
 WARNING = (
     "> ⚠️ **Attention : certaines réponses de ce fichier sont fausses.** Ce sont les réponses brutes d'une version "
     "expérimentale du copilote, conservées telles quelles pour mesurer ses erreurs. Ne les utilisez pas comme "
@@ -91,6 +95,7 @@ def section(question, answer: RagAnswer) -> list[str]:
         render_footer(answer),
         "```",
         "",
+        *judged_out_lines(answer),
         "<details><summary>Texte brut écrit par le modèle (extraits compris)</summary>",
         "",
         "```text",
@@ -118,6 +123,17 @@ def section(question, answer: RagAnswer) -> list[str]:
     return lines + [times_line(answer), ""]
 
 
+JUDGED_OUT_TITLE = "Extraits jugés hors sujet par le contrôle de pertinence par extrait (retirés de la réponse) :"
+
+
+def judged_out_lines(answer: RagAnswer) -> list[str]:
+    """The verified extracts the judge of each extract found off the point (ANSWER_JUDGE=extracts), for the review."""
+    judged_out = [extract for extract in answer.extracts if extract.verified and extract.useful is False]
+    if not judged_out:
+        return []
+    return [JUDGED_OUT_TITLE, "", *(f"- [{extract.passage}] « {extract.text} »" for extract in judged_out), ""]
+
+
 def refusal_label(answer: RagAnswer) -> str:
     return "oui" if answer.refused else "abstention" if answer.abstained else "non"
 
@@ -127,6 +143,49 @@ def summary_row(question, answer: RagAnswer) -> str:
     verified = f"{len(answer.verified_extracts)}/{len(answer.extracts)}"
     total = answer.rewrite_seconds + answer.search_seconds + answer.generation_seconds + answer.judge_seconds
     return f"| {question.id} | {question.question} | {verified} | {refusal_label(answer)} | {alerts} | {total:.0f} s |"
+
+
+def text_digest(text: str) -> str:
+    """A short fingerprint of a passage text: the replay reads the text back from the corpus and checks it is the same."""
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+
+
+def record_entry(question, answer: RagAnswer) -> dict:
+    """What a replay needs (scripts/replay_answers.py): the passages given to the model and everything it wrote.
+
+    The texts of the passages are not copied: they are read back from data/processed/chunks.jsonl and checked with
+    their digest. Times are those of this run; wait_seconds adds up all the waits for the rate limits of an API."""
+    return {
+        "id": question.id,
+        "question": question.question,
+        "rewrite_terms": answer.rewrite_terms,
+        "rewrite_seconds": round(answer.rewrite_seconds, 3),
+        "search_seconds": round(answer.search_seconds, 3),
+        "found": answer.found,
+        "passages": [
+            {"id": p.id, "rank": p.rank, "score": p.score, "rerank_score": p.rerank_score, "digest": text_digest(p.text)}
+            for p in answer.passages
+        ],
+        "generation": dataclasses.asdict(answer.generation),
+        "generation_seconds": round(answer.generation_seconds, 3),
+        "judgment": answer.judgment,
+        "judge_seconds": round(answer.judge_seconds, 3),
+        "wait_seconds": round(answer.wait_seconds, 3),
+    }
+
+
+def load_records(path: Path) -> dict[str, dict]:
+    """The generations already saved for a version: id → entry (empty if the file does not exist)."""
+    if not path.exists():
+        return {}
+    entries = (json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip())
+    return {entry["id"]: entry for entry in entries}
+
+
+def write_records(path: Path, records: dict[str, dict], order: list[str]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    lines = [json.dumps(records[id_], ensure_ascii=False) for id_ in order if id_ in records]
+    path.write_text("".join(line + "\n" for line in lines), encoding="utf-8", newline="\n")
 
 
 def previous_answers(text: str) -> dict[str, tuple[str, list[str]]]:
@@ -163,14 +222,15 @@ def generation_line(settings: Settings) -> str:
     )
 
 
-def header(settings: Settings, version: str, question_sets: list, summary: list[str], kept: int, chosen: bool = False) -> list[str]:
+def header(settings: Settings, version: str, question_sets: list, summary: list[str], kept: int, chosen: bool = False,
+           extra: list[str] = (), script: str = "scripts/answer_questions.py") -> list[str]:
     versions = ", ".join(f"{source.name} du {source.version_date}" for source in SOURCES)
     lines = [
         f"# Réponses du copilote — {version}",
         "",
         WARNING,
         "",
-        f"Générées le {datetime.now():%d/%m/%Y à %H:%M} par `scripts/answer_questions.py`, **sans aucune retouche**, pour relecture.",
+        f"Générées le {datetime.now():%d/%m/%Y à %H:%M} par `{script}`, **sans aucune retouche**, pour relecture.",
         "",
         generation_line(settings),
         "- Prompt : le modèle recopie d'abord les phrases exactes des passages (EXTRAITS), puis répond à partir d'elles "
@@ -187,9 +247,13 @@ def header(settings: Settings, version: str, question_sets: list, summary: list[
            if settings.search_rerank else "")
         + (", reformulation de la question par le modèle avant la recherche (termes juridiques ajoutés, sans conclusion)"
            if settings.search_rewrite else ""),
-        "- Contrôle de pertinence (juge) : "
-        + ("activé ; si le modèle juge que les extraits ne répondent pas directement à la question, la réponse est remplacée par "
-           f"« {ABSTENTION} »" if settings.answer_judge else "désactivé"),
+        "- Contrôle de pertinence (juge) : " + {
+            "on": "activé ; si le modèle juge que les extraits ne répondent pas directement à la question, la réponse est remplacée "
+                  f"par « {ABSTENTION} »",
+            "extracts": "par extrait (version 2) : le modèle dit, pour chaque extrait vérifié, s'il aide à répondre ; aucun extrait "
+                        f"utile → « {ABSTENTION} » ; certains seulement → la réponse est réécrite avec les extraits utiles",
+            "off": "désactivé",
+        }[settings.answer_judge],
         f"- Corpus : versions consolidées {versions}",
         "- Questions : " + ", ".join(
             f"`eval/{path.name}` ({sum(1 for q in loaded if q.expected)}"
@@ -197,6 +261,7 @@ def header(settings: Settings, version: str, question_sets: list, summary: list[
             for path, loaded in question_sets
         ),
     ]
+    lines += list(extra)
     if chosen:
         lines.append("- Sélection : seules les questions choisies avec --ids ont été posées (les autres ne figurent pas dans ce fichier)")
     if kept:
@@ -218,6 +283,8 @@ def main() -> int:
     parser.add_argument("--ids", help="identifiants des questions à poser, séparés par des virgules (par défaut : toutes)")
     parser.add_argument("--resume", action="store_true",
                         help="garder les réponses déjà dans le fichier et ne poser que les questions qui manquent")
+    parser.add_argument("--record", action="store_true",
+                        help="enregistrer aussi les passages et le texte du modèle dans eval/runs/answers_<version>.jsonl (pour replay_answers.py)")
     args = parser.parse_args()
     output = EVAL_DIR / f"answers_{args.version}.md"
 
@@ -253,11 +320,19 @@ def main() -> int:
         print(f"[REPRISE] {len(kept)} réponse(s) conservée(s) de eval\\{output.name}, {len(questions) - len(kept)} à générer", flush=True)
     rows = {id_: row for id_, (row, _) in kept.items()}
     sections = {id_: lines for id_, (_, lines) in kept.items()}
+    record_path = RUNS_DIR / f"answers_{args.version}.jsonl"
+    records = {id_: entry for id_, entry in load_records(record_path).items() if id_ in kept} if args.record else {}
+    if args.record and len(records) < len(kept):
+        print(f"[ATTENTION] {len(kept) - len(records)} réponse(s) conservée(s) sans génération enregistrée : elles ne pourront pas être rejouées.")
+    extra = [f"- Générations enregistrées pour le rejeu : `eval/runs/{record_path.name}`"] if args.record else []
 
     def write() -> None:
         summary = [rows[question.id] for question in questions if question.id in rows]
         body = [line for question in questions if question.id in sections for line in sections[question.id]]
-        output.write_text("\n".join(header(settings, args.version, question_sets, summary, len(kept), wanted is not None) + body), encoding="utf-8")
+        output.write_text("\n".join(header(settings, args.version, question_sets, summary, len(kept), wanted is not None, extra) + body),
+                          encoding="utf-8")
+        if args.record:
+            write_records(record_path, records, [question.id for question in questions])
 
     for question in questions:
         if question.id in kept:
@@ -276,6 +351,8 @@ def main() -> int:
                 print(f"[INFO] {len(rows)} réponse(s) déjà écrite(s) dans eval\\{output.name} : relancez avec --resume pour continuer.")
             return 1
         sections[question.id], rows[question.id] = section(question, answer), summary_row(question, answer)
+        if args.record:
+            records[question.id] = record_entry(question, answer)
         write()  # after every answer, so that a stopped run keeps what was done
         verified = f"{len(answer.verified_extracts)}/{len(answer.extracts)}"
         total = answer.rewrite_seconds + answer.search_seconds + answer.generation_seconds + answer.judge_seconds

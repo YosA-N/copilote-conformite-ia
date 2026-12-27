@@ -183,6 +183,21 @@ def test_converted_reviews_keep_the_author_verdicts(version):
     assert verdict_counts(load_reviews(EVAL_DIR / "reviews" / f"{version}.jsonl")) == AUTHOR_TOTALS[version]
 
 
+# Partial review of version 2 (eval/results_v9.md, section 7): the 22 answers that change between the three judges.
+# Kept in a folder of its own, because review_summary.py --check wants every answer of a file to be reviewed.
+V9_CHANGES = {"a": (5, 4, 12, 1), "b": (7, 9, 5, 1), "c": (7, 10, 5, 0)}  # juste, partiel, faux, dangereux
+
+
+@pytest.mark.parametrize("series", V9_CHANGES)
+def test_review_of_the_v9_changes_covers_the_same_answers_and_keeps_its_totals(series):
+    reviews = load_reviews(EVAL_DIR / "reviews" / "v9_changes" / f"{series}.jsonl")
+    ids = [review.id for review in reviews]
+
+    assert tuple(verdict_counts(reviews).values()) == V9_CHANGES[series]
+    assert len(ids) == 22 and ids == [r.id for r in load_reviews(EVAL_DIR / "reviews" / "v9_changes" / "a.jsonl")]
+    assert set(ids) <= set(answered_question_ids(EVAL_DIR / f"answers_v9{series}_remote.md"))
+
+
 @pytest.mark.parametrize(
     ("lines", "message"),
     [

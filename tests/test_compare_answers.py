@@ -111,6 +111,15 @@ def test_records_are_read_from_the_summary_table_the_footer_and_the_times_line()
     assert (q01.prompt_tokens, q01.completion_tokens, q01.reasoning_words) == (2880, 521, 0)
     assert q02.refusal == "abstention" and len(q02.alerts) == 2 and not q02.answered and not q02.truncated
     assert h01.off_topic and h01.refusal == "oui" and h01.judge_seconds == 0.0 and not h01.answered
+    assert (q01.expected_present, q02.expected_present, h01.expected_present) == (True, True, None)
+
+
+def test_an_expected_article_absent_from_the_passages_is_read():
+    absent = LOCAL.replace("Article attendu : RGPD art. 30 — passage [1].",
+                           "Article attendu : RGPD art. 30 — absent des passages donnés au modèle.")
+    records = {record.id: record for record in compare_answers.parse_answers(absent)}
+
+    assert records["q02"].expected_present is False and records["q01"].expected_present is True
 
 
 def test_reasoning_waits_and_truncation_are_read():
@@ -139,9 +148,9 @@ def test_tables_compare_the_series_without_judging_them(tmp_path, capsys):
     series = [compare_answers.load_series(f"v4={tmp_path / 'local.md'}"), compare_answers.load_series(f"big={tmp_path / 'remote.md'}")]
 
     summary = compare_answers.summary_table(series)
-    assert summary[2] == ("| v4 | 3 (2 + 1 hors sujet) | 1 / 2 | 1 | 1 / 1 | 3 / 5 | 0 (0) | 1 / 3 | 2 | 11 | 28 s · 47 s | "
+    assert summary[2] == ("| v4 | 3 (2 + 1 hors sujet) | 1 / 2 | 1 | 1 | 1 / 1 | 3 / 5 | 0 (0) | 1 / 3 | 2 | 11 | 28 s · 47 s | "
                           "37 s · 55 s | 0 | 0 s sur 0 question(s) |")
-    assert summary[3] == ("| big | 3 (2 + 1 hors sujet) | 1 / 2 | 1 | 1 / 1 | 4 / 6 | 1 (1) | 2 / 3 | 3 | 11 | 10 s · 28 s | "
+    assert summary[3] == ("| big | 3 (2 + 1 hors sujet) | 1 / 2 | 1 | 1 | 1 / 1 | 4 / 6 | 1 (1) | 2 / 3 | 3 | 11 | 10 s · 28 s | "
                           "37 s · 70 s | 1 | 45 s sur 1 question(s) |")
 
     alerts = compare_answers.alerts_table(series)

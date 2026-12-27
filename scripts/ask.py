@@ -74,7 +74,7 @@ def main() -> int:
     if settings.remote:
         print(f"⚠️  {remote_notice(settings)}\n")
     print(f"Question : {question}\n")
-    print("Réponse :" + (" (affichée après le contrôle de pertinence)" if settings.answer_judge else ""))
+    print("Réponse :" + (" (affichée après le contrôle de pertinence)" if settings.answer_judge != "off" else ""))
     try:
         answer = answer_question(
             question, INDEX_DIR, embedder, chat_model, k=args.k or settings.search_k, on_text=write_now,
@@ -90,7 +90,7 @@ def main() -> int:
         print(f"\n[ERREUR] {error}")
         return 1
 
-    if settings.answer_judge:  # nothing was streamed: the verdict of the judge comes after the answer
+    if settings.answer_judge != "off":  # nothing was streamed: the verdict of the judge comes after the answer
         print(answer.text)
     print("\n")
     if args.show_passages:
@@ -107,7 +107,7 @@ def main() -> int:
     print(
         f"\nTemps : recherche {answer.search_seconds:.1f} s · génération {answer.generation_seconds:.1f} s "
         f"({generation.completion_tokens} tokens, {generation.tokens_per_second:.1f} tokens/s) · "
-        + (f"contrôle de pertinence {answer.judge_seconds:.1f} s · " if settings.answer_judge else "")
+        + (f"contrôle de pertinence {answer.judge_seconds:.1f} s · " if settings.answer_judge != "off" else "")
         + (f"reformulation {answer.rewrite_seconds:.1f} s · " if answer.rewrite_seconds else "")
         + f"total {answer.rewrite_seconds + answer.search_seconds + answer.generation_seconds + answer.judge_seconds:.1f} s"
         + (f" · attente des limites de l'API {answer.wait_seconds:.0f} s (non comptée)" if answer.wait_seconds else "")
