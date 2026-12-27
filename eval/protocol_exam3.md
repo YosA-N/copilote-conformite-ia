@@ -17,15 +17,15 @@ Le mode local n'est pas mesuré. L'examen 2 l'a déjà jugé non fiable, et la v
 
 ## 3. Configuration figée
 
-**Commit : `a74373d2f878`** (`main` après la fusion des PR #20 à #23).
+**Commit : `0f0ff792ffb9`** (`main` après la fusion des PR #20 à #23 et #25).
 
-Si l'auteur fusionne la recherche exacte (branche `fix/exact-search`) avant l'examen, le commit figé devient celui de cette fusion. Ce numéro est alors remplacé ici **avant** de recevoir les questions. L'étiquette Git `exam3-config` est posée sur le commit retenu.
+L'étiquette Git `exam3-config` est posée sur ce commit le jour de l'examen. Si l'auteur fusionne un autre changement de code d'ici là, ce numéro est remplacé ici **avant** de recevoir les questions.
 
 | Réglage | Valeur |
 |---|---|
 | Modèle qui reformule, rédige et juge | `qwen/qwen3.8-27b` (Groq), température 0,1, 2 000 tokens au plus, `reasoning_effort` non envoyé |
 | Contexte pris en compte | 8 192 tokens |
-| Recherche | `bge-m3` sur CPU, lexique `all`, reformulation, reranker sur 20 candidats, 5 passages, 2 au plus par article, 1er paragraphe ajouté |
+| Recherche | `bge-m3` sur CPU, recherche exacte, lexique `all`, reformulation, reranker sur 20 candidats, 5 passages, 2 au plus par article, 1er paragraphe ajouté |
 | Reranker | `BAAI/bge-reranker-v2-m3`, révision `953dc6f` |
 | Juge | par extrait (`ANSWER_JUDGE=auto`) |
 | Corpus | 763 passages, empreinte `12ea821e…7128`, index du 24/10/2026 |
@@ -36,7 +36,7 @@ Après la remise des questions : **aucun changement de code, de prompt, de lexiq
 
 ## 4. Avant la première passe
 
-1. Créer la branche `eval/exam-3` depuis le commit figé, dans le dépôt principal : l'environnement Python (`.venv`) charge le code de ce dossier, pas celui d'une autre copie du projet.
+1. Créer la branche `eval/exam-3` depuis `main`, dans le dépôt principal (le point 6 vérifie que le code est celui du commit figé) : l'environnement Python (`.venv`) charge le code de ce dossier, pas celui d'une autre copie du projet.
 2. Ajouter `eval/questions_exam3.jsonl`.
 3. Fixer les articles attendus **en lisant le corpus**, jamais avec la recherche ni avec un modèle. L'auteur les valide.
 4. Classer chaque question, d'après la règle de la section 6. L'auteur valide.
