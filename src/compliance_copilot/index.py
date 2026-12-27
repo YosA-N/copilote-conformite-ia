@@ -3,6 +3,9 @@
 The index folder (data/index/) holds the Chroma files and manifest.json, which records what
 the index was built from: the fingerprint (SHA-256) of chunks.jsonl and the embedding model.
 An unchanged corpus is therefore never embedded twice.
+
+Chroma stores the vectors, but its own search is approximate (HNSW): it sometimes misses a true candidate, not the same
+from one launch to the next. With a few hundred chunks, search() compares the question with every vector instead.
 """
 
 import hashlib
@@ -15,6 +18,7 @@ from datetime import datetime
 from pathlib import Path
 
 import chromadb
+import numpy as np
 from chromadb.config import Settings as ChromaSettings
 
 from compliance_copilot.embeddings import Embedder
@@ -29,6 +33,7 @@ LEXICON_TARGETS = ("off", "keywords", "all")
 HYBRID_CANDIDATES = 50  # chunks taken from each ranking before fusion
 _KEYWORD_INDEXES: dict[tuple, BM25] = {}
 _FIRST_PARAGRAPHS: dict[tuple, dict[str, str]] = {}
+_VECTORS: dict[tuple, tuple[list[str], np.ndarray]] = {}
 
 
 class IndexNotReadyError(RuntimeError):
@@ -131,6 +136,26 @@ def build_index(
     }
     (index_dir / MANIFEST_NAME).write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
     return BuildReport("built", len(chunks), seconds)
+
+
+def _unit_vectors(index_dir: Path, manifest: dict) -> tuple[list[str], np.ndarray]:
+    """(ids in alphabetical order, one row per chunk of length 1), read once per index version and kept in memory."""
+    key = (str(index_dir), manifest["corpus_sha256"], manifest["embedding_model"], manifest["built_at"])
+    if key not in _VECTORS:
+        stored = open_collection(index_dir).get(include=["embeddings"])
+        order = sorted(range(len(stored["ids"])), key=lambda i: stored["ids"][i])
+        vectors = np.asarray(stored["embeddings"], dtype=np.float64)[order]
+        _VECTORS[key] = ([stored["ids"][i] for i in order], vectors / np.linalg.norm(vectors, axis=1, keepdims=True))
+    return _VECTORS[key]
+
+
+def closest_chunks(vector: list[float], index_dir: Path, manifest: dict, count: int) -> dict[str, float]:
+    """{chunk id: cosine similarity} of the count chunks closest to the vector, best first. Exact: every chunk is
+    compared, and chunks at the same distance keep the order of their identifiers."""
+    ids, vectors = _unit_vectors(index_dir, manifest)
+    asked = np.asarray(vector, dtype=np.float64)
+    similarity = vectors @ (asked / (np.linalg.norm(asked) or 1.0))
+    return {ids[i]: float(similarity[i]) for i in np.argsort(-similarity, kind="stable")[:count]}
 
 
 def _keyword_index(index_dir: Path, manifest: dict) -> BM25:
@@ -242,9 +267,8 @@ def search(
         candidates = k * 4 if max_per_article else k  # room to skip the extra chunks of an article
         if reranker is not None:
             candidates = max(candidates, rerank_candidates)
-        found = collection.query(query_embeddings=[vector], n_results=candidates, include=["distances"])
-        ranked = found["ids"][0]
-        distances = dict(zip(ranked, found["distances"][0]))
+        similarities = closest_chunks(vector, index_dir, manifest, candidates)
+        ranked = list(similarities)
         if reranker is not None:
             head = ranked[:rerank_candidates]
             texts = collection.get(ids=head, include=["documents"])
@@ -252,8 +276,8 @@ def search(
             rerank_scores = dict(zip(head, reranker.score(semantic, [by_id[i] for i in head])))
             ranked = sorted(head, key=lambda i: rerank_scores[i], reverse=True) + ranked[rerank_candidates:]
     else:
-        distances = {}
-        by_meaning = collection.query(query_embeddings=[vector], n_results=HYBRID_CANDIDATES, include=[])["ids"][0]
+        similarities = {}
+        by_meaning = list(closest_chunks(vector, index_dir, manifest, HYBRID_CANDIDATES))
         by_keywords = [chunk_id for chunk_id, _ in _keyword_index(index_dir, manifest).search(expanded, HYBRID_CANDIDATES)]
         ranked = [chunk_id for chunk_id, _ in reciprocal_rank_fusion([by_meaning, by_keywords])]
     best = limit_per_article(ranked, max_per_article)
@@ -265,8 +289,8 @@ def search(
     results = []
     for rank, chunk_id in enumerate(best, start=1):
         text, metadata, embedding = found[chunk_id]
-        if chunk_id in distances:
-            similarity = 1 - distances[chunk_id]
+        if chunk_id in similarities:
+            similarity = similarities[chunk_id]
         else:  # fused ranking or added first paragraph: both vectors are normalised
             similarity = float(sum(a * b for a, b in zip(vector, embedding)))
         results.append(SearchResult(rank=rank, score=similarity, id=chunk_id, text=text, metadata=metadata,
