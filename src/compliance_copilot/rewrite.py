@@ -11,6 +11,8 @@ personal-data guard of the remote mode. Measured in eval/results_v6.md.
 
 import re
 
+from compliance_copilot.privacy import refuse_personal_data
+
 REWRITE_PROMPT = """Vous aidez un moteur de recherche dans le RGPD et le règlement européen sur l'IA (AI Act).
 On vous donne une question écrite avec des mots de tous les jours. Donnez les termes juridiques que ces textes emploient pour les mêmes choses (par exemple, pour « logo sur l'emballage d'un appareil » : « marquage CE »).
 Règles :
@@ -51,6 +53,9 @@ def parse_terms(text: str) -> list[str]:
 
 
 def rewrite_terms(question: str, chat_model) -> list[str]:
-    """Ask the model for the legal wording of the question (one short call), then filter its reply."""
+    """Ask the model for the legal wording of the question (one short call), then filter its reply.
+
+    Like every function that sends the question, it calls the personal-data guard of the remote mode first."""
+    refuse_personal_data(question, chat_model)
     messages = [{"role": "system", "content": REWRITE_PROMPT}, {"role": "user", "content": f"Question : {question}"}]
     return parse_terms(chat_model.generate(messages).text)

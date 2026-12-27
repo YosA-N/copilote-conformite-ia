@@ -1,15 +1,16 @@
-"""Check that no secret is about to be committed: run it before every commit.
+"""Check that no secret is about to be committed: run it before every commit. With --all, check every tracked file (CI).
 
 1. .env must be ignored by Git and never tracked.
-2. The staged changes must contain no key-shaped text (gsk_…, sk-…, api_key = …) and none of the
+2. The staged changes (with --all: every tracked file) must contain no key-shaped text (gsk_…, sk-…, api_key = …) and none of the
    values of the *_KEY, *_TOKEN and *SECRET* variables of .env.
 
 Nothing secret is ever printed: only the file name and the kind of match.
 
 Usage, from the repository root:
-    .venv\\Scripts\\python scripts\\scan_secrets.py
+    .venv\\Scripts\\python scripts\\scan_secrets.py [--all]
 """
 
+import argparse
 import re
 import subprocess
 import sys
@@ -50,7 +51,10 @@ def find_secrets(text: str, values: list[str]) -> list[str]:
     return found
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Vérifie qu'aucun secret ne va être commité.")
+    parser.add_argument("--all", action="store_true", help="tous les fichiers suivis par Git, au lieu des changements préparés (CI)")
+    args = parser.parse_args(argv)
     problems = []
     if git("check-ignore", "-q", ".env").returncode != 0:
         problems.append(".env n'est pas ignoré par Git (ajoutez « .env » à .gitignore)")
@@ -58,10 +62,15 @@ def main() -> int:
         problems.append(".env est suivi par Git : retirez-le avec « git rm --cached .env »")
 
     values = secret_values(ROOT / ".env")
-    staged = [name for name in git("diff", "--cached", "--name-only", "--diff-filter=ACMR").stdout.splitlines() if name]
-    for name in staged:
-        content = git("show", f":{name}").stdout  # the staged version of the file
-        for kind in find_secrets(content, values):
+    listing = git("-c", "core.quotepath=off", "ls-files") if args.all else git("diff", "--cached", "--name-only", "--diff-filter=ACMR")
+    if listing.returncode != 0:
+        problems.append("la liste des fichiers n'a pas pu être lue avec Git")
+    names = [name for name in listing.stdout.splitlines() if name]
+    for name in names:
+        shown = git("show", f":{name}")  # the version of the file in the index: staged, or committed
+        if shown.returncode != 0:
+            problems.append(f"{name} : illisible, donc non vérifié")
+        for kind in find_secrets(shown.stdout, values):
             problems.append(f"{name} : {kind}")
 
     if problems:
@@ -69,7 +78,8 @@ def main() -> int:
             print(f"[SECRET] {problem}")
         print("Commit bloqué : retirez le secret avant de commiter.")
         return 1
-    print(f"[OK] Aucun secret dans les {len(staged)} fichier(s) prêts à être commités ; .env est ignoré et non suivi.")
+    scope = "suivis par Git" if args.all else "prêts à être commités"
+    print(f"[OK] Aucun secret dans les {len(names)} fichier(s) {scope} ; .env est ignoré et non suivi.")
     return 0
 
 

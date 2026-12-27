@@ -948,7 +948,11 @@ def answer_from_passages(
 
     If the model is still copying extracts when only ANSWER_RESERVE_TOKENS remain, the code stops it, keeps the complete
     extracts and has the model continue from « RÉPONSE : » (prefill), with the tokens left. An answer still cut ends
-    with CUT_MARK."""
+    with CUT_MARK.
+
+    The personal-data guard of the remote mode runs here too: replays and comparisons of models call this function
+    without answer_question."""
+    refuse_personal_data(question, chat_model)
     mode = judge_mode(judge)
     stream = AnswerStream(on_text, passages) if on_text and mode == "off" else None
     messages = build_messages(question, passages, system_prompt)

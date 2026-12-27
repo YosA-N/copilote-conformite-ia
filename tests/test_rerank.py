@@ -5,12 +5,21 @@ import subprocess
 import sys
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 
 from conftest import FakeEmbedder
 
 from compliance_copilot.config import Settings, switch_mode
 from compliance_copilot.index import search
-from compliance_copilot.rerank import FALLBACK_NOTICE, CrossEncoderReranker, RerankerError, make_reranker, resolve_search
+from compliance_copilot.rerank import (
+    DEFAULT_RERANKER_MODEL,
+    DEFAULT_RERANKER_REVISION,
+    FALLBACK_NOTICE,
+    CrossEncoderReranker,
+    RerankerError,
+    make_reranker,
+    resolve_search,
+)
 
 
 class FakeReranker:
@@ -46,6 +55,31 @@ def test_reranker_reorders_the_candidates_before_the_per_article_limit(index_dir
     assert reranked[0].score <= 1.0  # the shown score stays the cosine similarity
     assert reranker.calls == [("désignation délégué", 6)]
     assert [r.rank for r in reranked] == [1, 2, 3]
+
+
+def loaded_revisions(monkeypatch, model: str) -> list[tuple[str, str | None]]:
+    """What the reranker asks Hugging Face for, with torch and transformers replaced by fakes (nothing is downloaded)."""
+    asked = []
+
+    class Loader:
+        @staticmethod
+        def from_pretrained(name, revision=None):
+            asked.append((name, revision))
+            return SimpleNamespace(eval=lambda: None)
+
+    monkeypatch.setitem(sys.modules, "torch", SimpleNamespace(set_num_threads=lambda n: None, get_num_threads=lambda: 1))
+    monkeypatch.setitem(sys.modules, "transformers", SimpleNamespace(AutoTokenizer=Loader, AutoModelForSequenceClassification=Loader))
+    CrossEncoderReranker(model)._load()
+    return asked
+
+
+def test_the_default_reranker_is_loaded_at_a_fixed_revision(monkeypatch):
+    assert len(DEFAULT_RERANKER_REVISION) == 40  # a full commit hash: neither a branch nor a tag, which can move
+    assert loaded_revisions(monkeypatch, DEFAULT_RERANKER_MODEL) == [(DEFAULT_RERANKER_MODEL, DEFAULT_RERANKER_REVISION)] * 2
+
+
+def test_another_reranker_does_not_get_the_revision_of_the_default_one(monkeypatch):
+    assert loaded_revisions(monkeypatch, "other/reranker") == [("other/reranker", None)] * 2
 
 
 def test_missing_torch_gives_a_clear_error(monkeypatch):

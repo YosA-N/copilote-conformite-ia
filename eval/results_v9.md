@@ -1,6 +1,6 @@
 # Résultats v9 : le juge de la version 2, en mode distant (26/12/2026)
 
-Branche `v2/judge`. Les sections 2 à 6 sont des mesures du code, sans verdict juridique. La section 7 donne une relecture partielle, **validation de l'auteur en attente**. Après cette relecture, le réglage par défaut du mode distant devient le juge par extrait (`ANSWER_JUDGE=auto`) ; le mode local ne change pas.
+Branche `v2/judge`. Les sections 2 à 6 sont des mesures du code, sans verdict juridique. La section 7 donne une relecture partielle, **validée par l'auteur le 27/12/2026**. Après cette relecture, le réglage par défaut du mode distant devient le juge par extrait (`ANSWER_JUDGE=auto`) ; le mode local ne change pas.
 
 ## 1. Question et méthode
 
@@ -122,7 +122,7 @@ Les 28 extraits écartés figurent dans `answers_v9c_remote.md`, sous chaque ré
 
 ## 7. Relecture partielle : les 22 réponses qui changent
 
-**Validation de l'auteur en attente.** Les verdicts ont été préparés par une IA, avec un second relecteur IA à l'aveugle. Ils suivent la grille `eval/rubric.md` et sont dans `eval/reviews/v9_changes/a.jsonl`, `b.jsonl` et `c.jsonl` : un dossier à part, car `review_summary.py --check` demande que chaque relecture couvre toutes les réponses de son fichier.
+**Verdicts validés par l'auteur le 27/12/2026.** Ils avaient été préparés par une IA, avec un second relecteur IA à l'aveugle. Ils suivent la grille `eval/rubric.md` et sont dans `eval/reviews/v9_changes/a.jsonl`, `b.jsonl` et `c.jsonl` : un dossier à part, car `review_summary.py --check` demande que chaque relecture couvre toutes les réponses de son fichier.
 
 | Total sur 22 | Juste | Partiel | Faux | Dangereux |
 |---|---|---|---|---|

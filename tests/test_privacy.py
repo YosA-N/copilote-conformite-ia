@@ -2,7 +2,19 @@
 
 import pytest
 
-from compliance_copilot.privacy import PERSONAL_DATA, PersonalDataError, personal_data_found, refusal_message, refuse_personal_data
+from conftest import FakeChatModel
+
+from compliance_copilot import llm, privacy, rag
+from compliance_copilot.llm import OpenAICompatibleChatModel
+from compliance_copilot.privacy import (
+    PERSONAL_DATA,
+    PersonalDataCheckError,
+    PersonalDataError,
+    personal_data_found,
+    refusal_message,
+    refuse_personal_data,
+)
+from compliance_copilot.rewrite import rewrite_terms
 
 
 @pytest.mark.parametrize(
@@ -73,3 +85,83 @@ def test_the_guard_refuses_only_a_remote_model_and_never_repeats_the_data():
     assert error.value.kinds == ["une adresse e-mail"] and error.value.provider == "Groq"
     assert str(error.value).startswith("La question contient une adresse e-mail : en mode distant, rien n'a été envoyé à Groq.")
     assert "a@b.fr" not in str(error.value)
+
+
+# ---------------------------------------------------------------- the check itself fails: nothing is sent (fail closed)
+
+QUESTION = "Dois-je désigner un DPO ?"  # holds no personal data: only the failure of the check may stop it
+
+
+def broken_check(text):
+    raise RuntimeError(f"unexpected failure on {text}")
+
+
+def remote_fake() -> FakeChatModel:
+    model = FakeChatModel(reply="EXTRAITS : aucun")
+    model.remote, model.provider = True, "Groq"
+    return model
+
+
+def test_a_failed_check_is_a_refusal_that_says_so_without_repeating_the_question(monkeypatch):
+    monkeypatch.setattr(privacy, "personal_data_found", broken_check)
+    refuse_personal_data(QUESTION, Local())  # local: no check, nothing leaves the computer
+
+    with pytest.raises(PersonalDataCheckError, match="n'a pas pu être fait : rien n'a été envoyé à Groq") as error:
+        refuse_personal_data(QUESTION, Remote())
+    assert isinstance(error.value, PersonalDataError)  # an interface that shows the refusal shows this one too
+    assert QUESTION not in str(error.value) and "--backend ollama" in str(error.value)
+
+
+def test_a_question_that_is_not_text_is_not_sent():
+    with pytest.raises(PersonalDataCheckError):
+        refuse_personal_data(None, Remote())
+
+
+@pytest.mark.parametrize("remote", [None, "yes", 1])
+def test_a_model_that_does_not_clearly_say_it_is_local_is_treated_as_remote(remote):
+    class Unclear:
+        provider = "API"
+
+    model = Unclear()
+    if remote is not None:
+        model.remote = remote
+    with pytest.raises(PersonalDataError):
+        refuse_personal_data("Écrire à a@b.fr ?", model)
+
+
+@pytest.mark.parametrize("send", [
+    lambda model: rag.answer_question(QUESTION, None, None, model, rewrite=True, judge="extracts"),
+    lambda model: rag.answer_from_passages(QUESTION, [], model, judge="extracts"),  # replays, comparison of models
+    lambda model: rewrite_terms(QUESTION, model),  # comparison of searches
+], ids=["answer_question", "answer_from_passages", "rewrite_terms"])
+def test_no_entry_point_sends_anything_when_the_check_fails(monkeypatch, send):
+    monkeypatch.setattr(privacy, "personal_data_found", broken_check)
+    model = remote_fake()
+
+    with pytest.raises(PersonalDataCheckError):
+        send(model)
+    assert model.requests == []
+
+
+@pytest.mark.parametrize("send", [
+    lambda model: rag.answer_from_passages("Écrire à a@b.fr ?", [], model),
+    lambda model: rewrite_terms("Écrire à a@b.fr ?", model),
+], ids=["answer_from_passages", "rewrite_terms"])
+def test_every_entry_point_refuses_personal_data(send):
+    model = remote_fake()
+
+    with pytest.raises(PersonalDataError):
+        send(model)
+    assert model.requests == []
+
+
+def test_the_real_api_client_opens_no_connection_when_the_check_fails(monkeypatch):
+    opened = []
+    monkeypatch.setattr(llm.urllib.request, "urlopen", lambda *args, **kwargs: opened.append(args))
+    monkeypatch.setattr(privacy, "personal_data_found", broken_check)
+    monkeypatch.setenv("FAKE_KEY_FOR_TESTS", "not-a-real-key")
+    model = OpenAICompatibleChatModel("https://api.example.org/v1", "big-model", "FAKE_KEY_FOR_TESTS")
+
+    with pytest.raises(PersonalDataCheckError):
+        rag.answer_question(QUESTION, None, None, model, rewrite=True)
+    assert opened == []
