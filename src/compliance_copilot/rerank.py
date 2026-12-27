@@ -14,6 +14,9 @@ from typing import Protocol
 from compliance_copilot.config import Settings
 
 DEFAULT_RERANKER_MODEL = "BAAI/bge-reranker-v2-m3"
+# The exact version measured since session 7 bis (commit of the Hugging Face repository): a new version of the model
+# would change the scores, and the results of eval/, without any change here. Another RERANKER_MODEL is not pinned.
+DEFAULT_RERANKER_REVISION = "953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e"
 MAX_LENGTH = 512  # tokens of question + passage given to the model; longer passages are cut at the end
 INSTALL_HINT = "pip install -e .[rerank]"
 
@@ -35,6 +38,7 @@ class CrossEncoderReranker:
 
     def __init__(self, model: str = DEFAULT_RERANKER_MODEL, max_length: int = MAX_LENGTH, batch_size: int = 8):
         self.model = model
+        self.revision = DEFAULT_RERANKER_REVISION if model == DEFAULT_RERANKER_MODEL else None
         self.max_length = max_length
         self.batch_size = batch_size
         self._tokenizer = self._network = None
@@ -56,8 +60,8 @@ class CrossEncoderReranker:
             ) from None
         torch.set_num_threads(max(1, torch.get_num_threads()))
         self._torch = torch
-        self._tokenizer = AutoTokenizer.from_pretrained(self.model)
-        self._network = AutoModelForSequenceClassification.from_pretrained(self.model)
+        self._tokenizer = AutoTokenizer.from_pretrained(self.model, revision=self.revision)
+        self._network = AutoModelForSequenceClassification.from_pretrained(self.model, revision=self.revision)
         self._network.eval()
         self.load_seconds = time.perf_counter() - start
 

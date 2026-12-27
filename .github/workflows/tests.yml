@@ -1,0 +1,43 @@
+# Offline tests and secret scan on every push to main and every pull request.
+# No secret is declared here and the tests refuse any network connection (tests/conftest.py): Groq is never called.
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: tests and secret scan (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]  # the author's system, and the most common one for servers
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      # Actions pinned by commit hash: a tag can be moved, a hash cannot.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - name: Scan every tracked file for secrets
+        run: python scripts/scan_secrets.py --all
+      - name: Install the dependencies (without the optional reranker)
+        run: python -m pip install -r requirements.txt
+      - name: Run the offline tests
+        run: python -m pytest -q
