@@ -104,7 +104,7 @@ def served(entry: dict) -> bool:
 def compare(before: dict, first: dict, second: dict) -> list[str]:
     """The lines of the report, one block per mode."""
     lines = []
-    for mode in first:
+    for mode in [mode for mode in first if mode in second and mode in before]:
         a, b, old = first[mode], second[mode], before[mode]
         with_expected = [i for i in a if a[i]["expected"]]
         unstable = [i for i in a if a[i]["passages"] != b[i]["passages"]]

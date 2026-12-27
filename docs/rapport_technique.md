@@ -39,7 +39,7 @@ flowchart TD
 | Étape | Rôle | Fichier |
 |---|---|---|
 | Corpus | RGPD et AI Act découpés par article, en passages de 4 000 caractères au plus | `corpus.py` |
-| Index | Vecteurs `bge-m3`, base Chroma, sur l'ordinateur | `index.py`, `embeddings.py` |
+| Index | Vecteurs `bge-m3`, base Chroma, sur l'ordinateur ; la question est comparée à tous les passages (recherche exacte) | `index.py`, `embeddings.py` |
 | Lexique | Ajoute à la question les termes juridiques des mots courants | `lexicon.py` |
 | Reformulation | Le modèle propose au plus 6 termes juridiques, filtrés par le code | `rewrite.py` |
 | Reranker | Relit 20 candidats avec la question et les reclasse | `rerank.py` |
@@ -107,7 +107,7 @@ Le juge par extrait n'a pas encore passé d'examen. Une relecture partielle des 
 - **Un extrait vérifié n'est pas une bonne réponse** : la phrase existe dans la loi, mais elle peut ne pas s'appliquer à la situation.
 - **La recherche reste la principale faiblesse** : quand le bon article manque dans les passages, la réponse ne peut pas être complète. En mode distant, sur les 73 questions de réglage, 28 des 99 articles attendus manquent (`eval/results_v10.md`, section 2). Quatre essais d'amélioration n'ont servi aucune question de plus.
 - **Les articles implicites sont mal trouvés** : l'article 6 du RGPD (base légale) représente 8 de ces 28 articles manquants, car les questions demandent « ai-je le droit de… » sans parler de base légale.
-- **L'index vectoriel est approximatif** : d'un lancement à l'autre, il peut oublier un vrai candidat parmi les 20 premiers (`eval/results_v10.md`, section 5).
+- **Le mode distant garde une part de hasard dans la recherche** : le modèle peut reformuler la question autrement d'une fois à l'autre. À reformulation égale, les passages trouvés sont les mêmes (`eval/results_v10.md`, section 8).
 - **Le corpus est limité** au RGPD et à l'AI Act. Il ne contient ni les considérants, ni le droit national, ni les recommandations de la CNIL, ni les décisions d'adéquation.
 - **Les contrôles automatiques comparent des mots**, sans comprendre le sens.
 - **Le contrôle des données personnelles** du mode distant reconnaît des formes simples (e-mail, téléphone, IBAN, numéro de sécurité sociale), pas les noms ni les situations.

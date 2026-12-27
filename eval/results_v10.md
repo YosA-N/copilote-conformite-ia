@@ -120,7 +120,7 @@ Mesures du 27/12/2026, `scripts/measure_search_variants.py`, au niveau de l'arti
 
 L'index de Chroma est **approximatif** (HNSW). Avec des vecteurs identiques, trois lancements ont oublié de vrais candidats parmi les 20 premiers pour 2, 3 et 0 questions sur 73, dont un candidat de rang 3 (q22). Aucun article attendu n'était touché ici.
 
-Avec 763 passages seulement, une recherche exacte coûterait très peu. Ce ne serait pas une amélioration des résultats, mais une source de hasard en moins dans les mesures. Rien n'est changé pour l'instant : c'est une décision à prendre.
+Avec 763 passages seulement, une recherche exacte coûterait très peu. Ce ne serait pas une amélioration des résultats, mais une source de hasard en moins dans les mesures. Rien n'était changé à ce stade ; la suite est en section 8.
 
 ## 6. Recommandation
 
@@ -174,3 +174,26 @@ Mesure du 27/12/2026, avec les scores du reranker déjà en cache. **0 requête 
 - Pour 3 questions (q05, q26, e21), un candidat sur 20 n'avait pas de score en cache, à cause de l'index approximatif (section 5) ; il est ignoré.
 
 **Recommandation : garder 5 passages.** 8 passages ne servent aucune question de plus. Ils pourraient rendre quelques réponses plus complètes, surtout sur la base légale, mais cela reste à prouver : seules des réponses générées puis relues le diraient, et le critère fixé d'avance ne prévoyait pas de les lancer dans ce cas.
+
+## 8. Recherche exacte au lieu de l'index approximatif
+
+À la demande de l'auteur, branche `fix/exact-search`, 27/12/2026. Suite de la section 5.
+
+**Ce qui change** : la question est comparée aux 763 vecteurs, au lieu de passer par l'index approximatif de Chroma (HNSW). Chroma garde les vecteurs, l'index n'est pas reconstruit. À score égal, les passages sont rangés par identifiant. **Aucun autre réglage ne change.**
+
+**Contrôle** : `scripts/check_exact_search.py`, les 86 questions connues (73 avec un article attendu), par la vraie fonction de recherche. Les termes de reformulation sont ceux enregistrés dans `eval/runs/answers_v9a_remote.jsonl`. **0 requête à Groq.** Chaque lancement a son propre processus et recalcule les vecteurs des questions.
+
+| | Mode local | Mode distant |
+|---|---|---|
+| Questions dont les passages diffèrent entre deux lancements | **0 sur 86** | **0 sur 86** |
+| Questions servies avant → après (sur 73) | 51 → 51 | 63 → 63 |
+| Questions perdues / gagnées | 0 / 0 | 0 / 0 |
+| Questions dont les passages changent par rapport à avant | 1 (a02) | 1 (e01) |
+
+- **Les deux changements viennent de vrais candidats que l'ancien index oubliait.** Pour a02, l'art. 72 de l'AI Act entre à la 4e place. Pour e01, l'art. 80 du RGPD sort : il n'était parmi les 20 candidats que parce que d'autres, plus proches, manquaient. Aucun article attendu n'est concerné.
+- **Temps** (146 vecteurs de question, 3 essais en alternance, sur secteur) : 4,3 à 4,9 ms par question, contre 5,2 à 5,3 ms avant. La première question prend environ 70 ms de plus, le temps de lire les vecteurs une fois. C'est négligeable : une question distante demande environ 30 s.
+
+**Limites :**
+- Au second lancement, les scores du reranker venaient du cache. Trois questions recalculées sans cache (q22, a05, e01) redonnent les mêmes passages.
+- **En usage réel, le mode distant garde une part de hasard** : le modèle peut proposer d'autres termes de reformulation d'une fois à l'autre. Ici, ils étaient fixés.
+- Le calcul compare tous les passages. Il convient à quelques milliers de passages ; un corpus beaucoup plus grand demanderait de refaire cette mesure.
