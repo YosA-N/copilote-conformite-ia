@@ -7,6 +7,8 @@ Two backends share the attributes and the generate() method of ChatModel:
   experiment (does a bigger model write better?) on the test questions, never on personal data.
 """
 
+import http.client
+import ipaddress
 import json
 import os
 import re
@@ -61,6 +63,15 @@ class ChatModel(Protocol):
         ...
 
 
+def on_this_computer(url: str) -> bool:
+    """True when the address is this computer itself (localhost, 127.x.x.x, ::1): what is sent there does not leave it."""
+    host = (urllib.parse.urlparse(url).hostname or "").rstrip(".")
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return host == "localhost" or host.endswith(".localhost")
+
+
 class LLMError(RuntimeError):
     """A generation request failed; the message can be shown to the user as is."""
 
@@ -72,10 +83,9 @@ def provider_name(base_url: str) -> str:
 
 
 class OllamaChatModel:
-    """Chat with a model served by the local Ollama server (POST /api/chat, streamed)."""
+    """Chat with a model served by the local Ollama server (POST /api/chat, streamed).
 
-    remote = False
-    provider = "Ollama"
+    If OLLAMA_BASE_URL is another computer, the question leaves this one: remote is then True, for the personal-data guard."""
 
     def __init__(
         self,
@@ -88,6 +98,8 @@ class OllamaChatModel:
         timeout: float = 900,
     ):
         self.base_url = base_url.rstrip("/")
+        self.remote = not on_this_computer(self.base_url)
+        self.provider = f"Ollama ({provider_name(self.base_url)})" if self.remote else "Ollama"
         self.model = model
         self.num_ctx = num_ctx
         self.num_gpu = num_gpu
@@ -245,23 +257,45 @@ class OpenAICompatibleChatModel:
         if not self._api_key:
             raise LLMError(f"Clé absente : ajoutez {self.api_key_env}=… dans le fichier .env (jamais dans le code ni dans Git), "
                            f"ou revenez au mode local avec {LOCAL_MODE}.")
+        if not re.fullmatch(r"[\x21-\x7e]+", self._api_key):  # else Python itself would show the key in its error message
+            raise LLMError(f"Clé mal copiée : la valeur de {self.api_key_env} dans le fichier .env contient un espace, un retour à la "
+                           "ligne ou un caractère accentué. Recopiez-la en une seule fois.")
+        if not self.base_url.startswith("https://") and not on_this_computer(self.base_url):
+            raise LLMError(f"Adresse refusée : {self.base_url} n'est pas en https, la clé et la question partiraient en clair. "
+                           "Corrigez LLM_API_BASE_URL dans le fichier .env.")
 
-    def _headers(self) -> dict[str, str]:
-        return {"Content-Type": "application/json", "Authorization": f"Bearer {self._api_key}", "User-Agent": USER_AGENT}
+    def _request(self, path: str, body: bytes | None = None) -> urllib.request.Request:
+        """A request that holds the key; "unredirected": urllib never sends the key again to another address."""
+        request = urllib.request.Request(f"{self.base_url}{path}", data=body,
+                                         headers={"Content-Type": "application/json", "User-Agent": USER_AGENT})
+        request.add_unredirected_header("Authorization", f"Bearer {self._api_key}")
+        return request
+
+    def _read_json(self, response, request: urllib.request.Request) -> dict:
+        """The JSON object of the answer; LLMError if it comes from another address or cannot be read."""
+        if getattr(response, "url", None) not in (None, request.full_url):
+            raise LLMError(f"L'API {self.base_url} a renvoyé vers une autre adresse : réponse ignorée. Vérifiez LLM_API_BASE_URL.")
+        try:
+            data = json.load(response)
+        except ValueError:
+            data = None
+        if not isinstance(data, dict):
+            raise LLMError(f"L'API {self.base_url} a renvoyé une réponse illisible. Relancez plus tard.")
+        return data
 
     def list_models(self) -> list[str]:
         """The ids of the models the key may use (GET /models): nothing is sent but the key."""
         self._require_key()
-        request = urllib.request.Request(f"{self.base_url}/models", headers=self._headers())
+        request = self._request("/models")
         try:
             with urllib.request.urlopen(request, timeout=self.timeout) as response:
-                data = json.load(response)
+                data = self._read_json(response, request)
         except urllib.error.HTTPError as error:
             detail = error.read().decode("utf-8", errors="replace")[:300]
             if error.code == 404:
                 raise LLMError(f"L'adresse {self.base_url}/models n'existe pas (HTTP 404) : vérifiez LLM_API_BASE_URL.") from None
             raise LLMError(self._explain(error.code, detail)) from None
-        except (urllib.error.URLError, TimeoutError) as error:
+        except (OSError, http.client.HTTPException) as error:  # refused, cut in the middle, timeout…
             raise LLMError(self._hide_key(f"L'API {self.base_url} ne répond pas ({error}). Vérifiez la connexion.")) from None
         return sorted(model["id"] for model in data.get("data", []) if isinstance(model, dict) and "id" in model)
 
@@ -275,15 +309,11 @@ class OpenAICompatibleChatModel:
             payload["reasoning_effort"] = self.reasoning_effort
         body = json.dumps(payload).encode("utf-8")
         for attempt in range(1, self.max_attempts + 1):
-            request = urllib.request.Request(
-                f"{self.base_url}/chat/completions",
-                data=body,
-                headers=self._headers(),
-            )
+            request = self._request("/chat/completions", body)
             start = time.perf_counter()
             try:
                 with urllib.request.urlopen(request, timeout=self.timeout) as response:
-                    data = json.load(response)
+                    data = self._read_json(response, request)
                     self.rate_limits = {k.lower(): v for k, v in response.headers.items() if k.lower().startswith("x-ratelimit")}
                 seconds = time.perf_counter() - start
                 break
@@ -302,15 +332,18 @@ class OpenAICompatibleChatModel:
                 print(f"[API] {reason}, attente de {wait:.0f} s (essai {attempt}/{self.max_attempts})", file=sys.stderr, flush=True)
                 self._sleep(wait)
                 self.waited_seconds += wait
-            except (urllib.error.URLError, TimeoutError) as error:
+            except (OSError, http.client.HTTPException) as error:  # refused, cut in the middle, timeout…
                 raise LLMError(self._hide_key(f"L'API {self.base_url} ne répond pas ({error}). Vérifiez la connexion.")) from None
 
-        choice = data["choices"][0]
-        message = choice.get("message", {})
+        try:
+            choice = data["choices"][0]
+            message = choice.get("message") or {}
+        except (KeyError, IndexError, TypeError, AttributeError):
+            raise LLMError(f"L'API {self.base_url} a renvoyé une réponse sans texte. Relancez plus tard.") from None
         text = message.get("content") or ""
         if on_text and text:
             on_text(text)
-        usage = data.get("usage", {})
+        usage = data.get("usage") or {}
         self.last_usage = usage
         completion_tokens = usage.get("completion_tokens", 0)
         writing_seconds = usage.get("completion_time") or seconds  # Groq gives the writing time itself

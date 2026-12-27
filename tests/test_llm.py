@@ -379,3 +379,83 @@ def test_provider_is_named_from_the_api_address():
     assert provider_name("https://api.groq.com/openai/v1") == "Groq"
     assert provider_name("https://api.example.test/v1/") == "api.example.test"
     assert OllamaChatModel(BASE_URL, "qwen3:4b-instruct").provider == "Ollama"
+
+
+# ---------------------------------------------------------------- security review of 27/12/2026
+
+
+def test_the_key_never_follows_a_redirect_to_another_address(monkeypatch, api_model):
+    """urllib follows a redirect by copying the ordinary headers: the key must not be one of them."""
+    model, _ = api_model
+    requests = answer_in_turn(monkeypatch, FakeAPIResponse(api_answer()), FakeAPIResponse({"data": []}))
+    model.generate(MESSAGES)
+    model.list_models()
+
+    for request in requests:
+        followed = urllib.request.HTTPRedirectHandler().redirect_request(request, None, 302, "Found", {}, "https://other.example/")
+        assert request.get_header("Authorization") == f"Bearer {FAKE_KEY}"  # sent to the API
+        assert followed is not None and followed.get_header("Authorization") is None  # not to the other address
+
+
+def test_an_answer_that_comes_from_another_address_is_ignored(monkeypatch, api_model):
+    model, _ = api_model
+    response = FakeAPIResponse(api_answer())
+    response.url = "https://other.example/v1/chat/completions"
+    answer_in_turn(monkeypatch, response)
+
+    with pytest.raises(LLMError, match="autre adresse"):
+        model.generate(MESSAGES)
+
+
+@pytest.mark.parametrize("key", ["first-half\nsecond-half", "first-half second-half", "clé-accentuée"])
+def test_a_badly_copied_key_is_reported_without_being_shown(monkeypatch, key):
+    """With a line break in the key, http.client raises an error that contains the whole key."""
+    monkeypatch.setenv(KEY_ENV, key)
+    requests = answer_in_turn(monkeypatch)
+
+    with pytest.raises(LLMError, match="Clé mal copiée") as error:
+        OpenAICompatibleChatModel(API_URL, "big-model", KEY_ENV).generate(MESSAGES)
+    assert requests == [] and "half" not in str(error.value) and "accentuée" not in str(error.value)
+
+
+def test_the_key_is_never_sent_in_clear_except_to_this_computer(monkeypatch):
+    monkeypatch.setenv(KEY_ENV, FAKE_KEY)
+    requests = answer_in_turn(monkeypatch, FakeAPIResponse(api_answer()))
+
+    with pytest.raises(LLMError, match="https"):
+        OpenAICompatibleChatModel("http://api.example.org/v1", "big-model", KEY_ENV).generate(MESSAGES)
+    assert requests == []
+    assert OpenAICompatibleChatModel("http://localhost:8000/v1", "big-model", KEY_ENV).generate(MESSAGES).text == "Bonjour [1]"
+
+
+@pytest.mark.parametrize("body", [b"", b"<html>proxy</html>", b"[]", b"{}", b'{"choices": []}', b'{"choices": null}', b'{"choices": ["x"]}'])
+def test_an_unreadable_answer_is_a_clear_error(monkeypatch, api_model, body):
+    model, _ = api_model
+    response = FakeAPIResponse({})
+    response.seek(0)
+    response.truncate()
+    response.write(body)
+    response.seek(0)
+    answer_in_turn(monkeypatch, response)
+
+    with pytest.raises(LLMError, match="illisible|sans texte") as error:
+        model.generate(MESSAGES)
+    assert FAKE_KEY not in str(error.value)
+
+
+@pytest.mark.parametrize(
+    ("url", "local"),
+    [
+        ("http://localhost:11434", True),
+        ("http://127.0.0.1:11434", True),
+        ("http://[::1]:11434", True),
+        ("http://192.168.1.20:11434", False),
+        ("http://localhost.example.org:11434", False),
+        ("https://ollama.example.org", False),
+        ("", False),
+    ],
+)
+def test_ollama_is_local_only_on_this_computer(url, local):
+    assert llm.on_this_computer(url) is local
+    model = OllamaChatModel(url, "qwen3:4b-instruct")
+    assert model.remote is not local and (model.provider == "Ollama") is local

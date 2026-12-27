@@ -20,6 +20,12 @@ def test_key_shapes_are_found():
     assert "affectation d'une clé" in scan_secrets.find_secrets('api_key = "' + "q" * 24 + '"', [])
 
 
+def test_other_common_secrets_are_found():
+    for prefix, kind in [("ghp_", "jeton GitHub"), ("github_pat_", "jeton GitHub"), ("hf_", "jeton Hugging Face")]:
+        assert kind in scan_secrets.find_secrets(f"value {prefix}{'A1b2' * 10}", [])
+    assert "clé privée" in scan_secrets.find_secrets("-----BEGIN " + "OPENSSH PRIVATE KEY-----", [])
+
+
 def test_values_of_secret_variables_of_env_are_found_without_being_returned(tmp_path):
     secret = "my-own-" + "s3cr3t" * 4
     env = tmp_path / ".env"

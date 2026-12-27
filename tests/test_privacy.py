@@ -1,5 +1,8 @@
 """The guard of the remote mode: personal data is recognised by simple patterns, legal questions are not blocked."""
 
+import json
+from pathlib import Path
+
 import pytest
 
 from conftest import FakeChatModel
@@ -30,6 +33,23 @@ from compliance_copilot.rewrite import rewrite_terms
         ("Un bénévole né en 1985, NIR 1 85 05 78 006 084 36, demande sa fiche.", "un numéro de sécurité sociale"),
         ("Numéro de sécurité sociale 285057800608436 : combien de temps le garder ?", "un numéro de sécurité sociale"),
         ("Corse : 1 90 12 2A 004 123 45", "un numéro de sécurité sociale"),
+        # security review of 27/12/2026: other ways to write the same data
+        ("Écrire à jean.dupont\uff20example.org ?", "une adresse e-mail"),  # full-width ＠
+        ("Écrire à jean.dupont @ example.org ?", "une adresse e-mail"),
+        ("Écrire à jean.dupont [at] example.org ?", "une adresse e-mail"),
+        ("Écrire à jean.dupont(arobase)example.org ?", "une adresse e-mail"),
+        ("Écrire à jean\u200b.dupont\u200b@\u200bexample.org ?", "une adresse e-mail"),  # invisible characters
+        ("Appeler le 06/12/34/56/78 ?", "un numéro de téléphone"),
+        ("Appeler le 06 - 12 - 34 - 56 - 78 ?", "un numéro de téléphone"),
+        ("Appeler le 06 123 456 78 ?", "un numéro de téléphone"),
+        ("Appeler le +33 (0)6 12 34 56 78 ?", "un numéro de téléphone"),
+        ("Appeler le 0033612345678 ?", "un numéro de téléphone"),
+        ("Appeler le 00 33 6 12 34 56 78 ?", "un numéro de téléphone"),
+        ("Appeler le +32 470 12 34 56 ?", "un numéro de téléphone"),
+        ("Garder l'IBAN fr76 3000 6000 0112 3456 7890 189 ?", "un IBAN"),
+        ("Garder l'IBAN FR76-3000-6000-0112-3456-7890-189 ?", "un IBAN"),
+        ("Garder le numéro 1.85.05.78.006.084.36 ?", "un numéro de sécurité sociale"),
+        ("Garder le numéro 1-85-05-78-006-084-36 ?", "un numéro de sécurité sociale"),
     ],
 )
 def test_each_kind_of_personal_data_is_found(question, kind):
@@ -54,6 +74,12 @@ def test_several_kinds_are_all_named_in_a_fixed_order():
         "Notre association compte 250 salariés et 12 000 adhérents : faut-il un registre ?",
         "La décision d'exécution (UE) 2023/1795 vaut-elle adéquation pour les États-Unis ?",
         "Puis-je filmer l'entrée du local, ouvert de 09h00 à 18h30 ?",
+        "Un contrat signé le 01/02/2026 à 12 h 30 change-t-il la durée de conservation ?",
+        "Les dossiers 2019/2020/2021/2022 sont-ils à supprimer ?",
+        "Que change le règlement 2024/1689 (JO L du 12.7.2024) pour nous ?",
+        "Un fichier de 1 250 000 lignes et 12 colonnes est-il un traitement à grande échelle ?",
+        "Peut-on publier un compte @association sur un réseau social ?",
+        "Le mot de passe doit-il avoir 12 caractères (ou 14) et combien d'essais (at most 5) ?",
     ],
 )
 def test_ordinary_legal_questions_are_not_blocked(question):
@@ -165,3 +191,18 @@ def test_the_real_api_client_opens_no_connection_when_the_check_fails(monkeypatc
     with pytest.raises(PersonalDataCheckError):
         rag.answer_question(QUESTION, None, None, model, rewrite=True)
     assert opened == []
+
+
+def test_the_questions_of_the_evaluations_are_never_refused():
+    """The guard was widened on 27/12/2026: no question already asked in remote mode may be refused now."""
+    files = sorted((Path(__file__).resolve().parents[1] / "eval").glob("questions*.jsonl"))
+    questions = [json.loads(line)["question"] for path in files for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    assert len(questions) >= 86 and [question for question in questions if personal_data_found(question)] == []
+
+
+def test_ollama_on_another_computer_is_remote_for_the_guard():
+    model = llm.OllamaChatModel("http://192.168.1.20:11434", "qwen3:4b-instruct")
+    with pytest.raises(PersonalDataError) as error:
+        refuse_personal_data("Écrire à jean.dupont@example.org ?", model)
+    assert "192.168.1.20" in str(error.value) and "OLLAMA_BASE_URL" in str(error.value) and "jean.dupont" not in str(error.value)
+    refuse_personal_data("Écrire à jean.dupont@example.org ?", llm.OllamaChatModel("http://localhost:11434", "qwen3:4b-instruct"))

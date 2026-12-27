@@ -20,6 +20,9 @@ ROOT = Path(__file__).resolve().parent.parent
 KEY_SHAPES = {
     "clé Groq (gsk_…)": re.compile(r"gsk_[A-Za-z0-9]{20,}"),
     "clé OpenAI (sk-…)": re.compile(r"\bsk-[A-Za-z0-9_-]{20,}"),
+    "jeton GitHub": re.compile(r"\bgh[opsru]_[A-Za-z0-9]{30,}|\bgithub_pat_[A-Za-z0-9_]{30,}"),
+    "jeton Hugging Face": re.compile(r"\bhf_[A-Za-z0-9]{25,}"),
+    "clé privée": re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"),
     "affectation d'une clé": re.compile(r"(?i)\b(?:api[_-]?key|secret|token)\s*[:=]\s*['\"]?[A-Za-z0-9_\-]{20,}"),
 }
 SECRET_NAME = re.compile(r"(?:_KEY|_TOKEN|SECRET)", re.IGNORECASE)
@@ -62,7 +65,7 @@ def main(argv: list[str] | None = None) -> int:
         problems.append(".env est suivi par Git : retirez-le avec « git rm --cached .env »")
 
     values = secret_values(ROOT / ".env")
-    listing = git("-c", "core.quotepath=off", "ls-files") if args.all else git("diff", "--cached", "--name-only", "--diff-filter=ACMR")
+    listing = git("-c", "core.quotepath=off", "ls-files") if args.all else git("diff", "--cached", "--name-only", "--diff-filter=ACMRT")
     if listing.returncode != 0:
         problems.append("la liste des fichiers n'a pas pu être lue avec Git")
     names = [name for name in listing.stdout.splitlines() if name]
