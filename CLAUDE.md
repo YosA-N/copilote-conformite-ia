@@ -204,6 +204,8 @@ L'auteur débute en programmation : Claude écrit le code, l'auteur valide. Tout
   - **Tests** : `tests/test_web.py` (sans Streamlit) et `tests/test_app.py` (`AppTest` avec un faux copilote ; ignorés si Streamlit est absent). La CI installe `.[web]` et les lance sous Windows et Ubuntu.
   - Piège : Streamlit garde les anciens éléments d'un conteneur jusqu'à la fin du calcul ; d'où deux emplacements séparés, l'attente et le résultat.
   - Hors périmètre : mise en ligne publique, comptes, historique enregistré, envoi de documents.
+- **Documentation** (27/12/2026, branche `docs/showcase`) : le README reste court (problème, capture, schéma, résultats des examens, installation, limites principales). Les détails sont dans `docs/` : `utilisation.md`, `mode_distant.md`, `resultats.md` (tous les chiffres et toutes les limites connues). `tests/test_docs.py` vérifie que chaque lien mène quelque part.
+- **Revue de sécurité** (27/12/2026, `docs/securite.md`, `tests/test_injection.py`, `tests/test_repository.py`) : aucune clé dans l'historique, aucun extrait inventé affiché même si le modèle obéit à une question piégée. Six défauts mineurs dans `src/` sont corrigés dans la PR #28, **à fusionner seulement après les 3 passes de l'examen 3** (elle change le code mesuré).
 - **Dépendances** : on n'ajoute une bibliothèque qu'à l'étape qui en a besoin, avec une version épinglée (`==`) dans `requirements.txt`. Les dépendances lourdes d'une option désactivée vont dans `[project.optional-dependencies]` de `pyproject.toml` (séance 7 bis : `rerank`, avec `torch` et `transformers`).
 
 ## Règles
@@ -226,6 +228,7 @@ data/raw/                 textes sources téléchargés (ignoré par Git)
 data/processed/           articles découpés : chunks.jsonl (ignoré par Git)
 data/index/               index Chroma et manifest.json (ignoré par Git)
 eval/                     questions-tests d'évaluation (versionné, contrairement à data/)
+docs/                     pages détaillées (utilisation, mode distant, résultats, sécurité, rapport, entretien)
 ```
 
 ## Commandes utiles (PowerShell, depuis la racine du dépôt)
