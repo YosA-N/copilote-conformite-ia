@@ -28,6 +28,7 @@ from compliance_copilot.rerank import resolve_search
 
 LOCAL_ADDRESSES = ("localhost", "127.0.0.1")
 BACKENDS = {web.REMOTE_LABEL: "openai", web.LOCAL_LABEL: "ollama"}
+UNEXPECTED = "Une erreur inattendue s'est produite. Le détail est affiché dans la fenêtre où vous avez lancé la page."
 log = logging.getLogger("compliance_copilot.app")
 
 
@@ -52,7 +53,7 @@ def ask(question: str, settings: Settings) -> dict:
         return {"error": web.page_message(error)}
     except Exception:  # noqa: BLE001 - the page must never show a trace; the terminal gets it, without the question
         log.exception("unexpected error while answering")
-        return {"error": "Une erreur inattendue s'est produite. Le détail est affiché dans la fenêtre où vous avez lancé la page."}
+        return {"error": UNEXPECTED}
 
 
 def start(example: str | None = None) -> None:
@@ -171,4 +172,9 @@ def main() -> None:
     states.html(states_html(settings, notice))  # last: asking Ollama can take 4 s, and the rest of the page must not wait
 
 
-main()
+try:
+    main()
+except Exception:  # noqa: BLE001 - in place of the message of Streamlit, in English and with links to other sites
+    log.exception("unexpected error on the page")
+    st.session_state.pending = ""  # the next question must not find the page locked
+    st.html(web.message_html(web.error_title(UNEXPECTED), UNEXPECTED))

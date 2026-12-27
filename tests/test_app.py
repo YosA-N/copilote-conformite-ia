@@ -204,6 +204,15 @@ def test_an_unexpected_error_shows_no_detail_on_the_page(page):
     assert "Une erreur inattendue" in text and "boom" not in text and KEY not in text and "Traceback" not in text
 
 
+def test_an_unexpected_error_outside_the_answer_is_said_in_french_too(page, monkeypatch):
+    def broken(path):
+        raise RuntimeError(f"boom {KEY}")
+
+    monkeypatch.setattr(index, "read_manifest", broken)
+    app = page()  # no exception shown by Streamlit itself
+    assert "Une erreur inattendue" in shown(app) and "boom" not in shown(app) and KEY not in shown(app)
+
+
 def test_an_error_written_by_an_api_stays_plain_text(page):
     FakeCopilot.outcome = LLMError('L\'API a renvoyé : ![x](https://evil.example/x.png) <img src="https://evil.example/y.png">')
     app = ask(page(), "Une question ?")
