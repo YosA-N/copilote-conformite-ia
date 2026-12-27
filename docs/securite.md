@@ -13,6 +13,8 @@ Revue faite par Claude Code, sans expert humain. Elle porte sur la clé, l'injec
 | Prompt sans secret | Les règles restent dans le message système, et la clé n'est jamais dans le prompt |
 | Pas d'exécution de code | Ni `eval`, ni `pickle`, ni commande construite avec du texte ; le modèle n'a accès à aucun outil |
 | CI sans droits | Lecture seule, aucun secret, actions fixées par leur empreinte (`tests/test_repository.py`) |
+| Page web fermée aux autres sites | Avec un vrai serveur : la page n'écoute que `localhost`, et refuse une connexion venue d'un autre site ou d'un autre nom d'hôte. Une autre page servie par `localhost` sur le même ordinateur, elle, est acceptée |
+| Texte du modèle affiché sans danger | Une balise HTML dans une réponse ou une question est affichée comme du texte (`tests/test_web.py`, `tests/test_app.py`) |
 | Reranker fixé | Version exacte du modèle indiquée dans `rerank.py`, sans code distant |
 
 ## Défauts trouvés
