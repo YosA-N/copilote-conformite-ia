@@ -222,7 +222,7 @@ class NoAnswer:
 
 def no_answer(answer: RagAnswer) -> NoAnswer | None:
     """Why there is no answer, in words for the user; None when there is one."""
-    advice = "Reformulez la question avec plus de détails, ou lisez les passages ci-dessous."
+    advice = "Reformulez la question avec plus de détails, ou lisez les articles ci-dessous."
     if answer.abstained:
         return NoAnswer(
             "Le copilote préfère ne pas répondre",
@@ -237,13 +237,14 @@ def no_answer(answer: RagAnswer) -> NoAnswer | None:
 
 
 def result_html(answer: RagAnswer) -> str:
-    """The question, then the answer with its proof beside it; or the reason why there is no answer."""
+    """The question, then the answer and its alerts with the proof beside them; or the reason why there is no answer."""
     question = f'<h2 class="cc-question">{escape(answer.question)}</h2>'
+    alerts = alerts_html(answer) + notes_html(answer)
     nothing = no_answer(answer)
     if nothing:
         return (
             f'<article class="cc-result">{question}<div class="cc-silence"><h3>{escape(nothing.title)}</h3>'
-            f"<p>{escape(nothing.explanation)}</p></div></article>"
+            f"<p>{escape(nothing.explanation)}</p></div>{alerts}</article>"
         )
     proof = sources_html(answer)
     beside = (
@@ -251,7 +252,7 @@ def result_html(answer: RagAnswer) -> str:
     )
     return (
         f'<article class="cc-result">{question}<div class="cc-columns{"" if proof else " cc-single"}">'
-        f'<div class="cc-answer">{answer_html(answer)}</div>{beside}</div></article>'
+        f'<div><div class="cc-answer">{answer_html(answer)}</div>{alerts}</div>{beside}</div></article>'
     )
 
 

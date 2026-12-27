@@ -64,6 +64,8 @@ mark { background: linear-gradient(transparent 8%, var(--cc-marker) 8%, var(--cc
 .cc-alerts ul { margin: 0; padding-left: 1.1rem; }
 .cc-alerts li { line-height: 1.5; margin-bottom: 0.3rem; font-size: 0.97rem; }
 
+.cc-alerts, .cc-notes { max-width: 44rem; margin: 1.25rem 0 0; }
+
 .cc-notes p { border-left: 3px solid var(--cc-line); padding-left: 1.25rem; line-height: 1.5; margin: 0; overflow-wrap: anywhere; }
 .cc-legal { border-top: 1px solid var(--cc-line); padding-top: 0.9rem; color: var(--cc-ink); font-weight: 600; margin: 0; }
 .cc-meta { color: var(--cc-quiet); font-size: 0.9rem; margin: 0.3rem 0 0; }
@@ -84,7 +86,7 @@ ul.cc-state li { margin: 0 0 0.35rem !important; padding: 0 0 0 1.15rem !importa
 .cc-state li.cc-off::before { background: transparent; box-shadow: inset 0 0 0 2px var(--cc-alert-ink); }
 
 @media (max-width: 60rem) {
-  .stMainBlockContainer { padding: 3rem 1.25rem 3rem; }
+  .stMainBlockContainer { padding: 4.25rem 1.25rem 3rem; }
   .cc-columns { grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
   .cc-intro h1 { font-size: 1.9rem; }
 }

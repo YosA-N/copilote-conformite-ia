@@ -162,7 +162,7 @@ def test_the_models_are_prepared_once_for_several_questions(page):
 def test_a_refusal_shows_the_articles_that_were_read(page, changes, title):
     FakeCopilot.outcome = rag_answer(**{"cited": (), **changes})
     app = ask(page(), "Une question hors sujet ?")
-    assert title in shown(app) and app.expander[0].label == "Autres articles lus, non cités"
+    assert title in shown(app) and app.expander[0].label == "Articles lus"
     assert "RGPD, article 33" in shown(app)
 
 

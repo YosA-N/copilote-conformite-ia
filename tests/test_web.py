@@ -46,7 +46,6 @@ def rag_answer(text: str, cited=(1,), **changes) -> RagAnswer:
 ])
 def test_nothing_written_by_a_model_becomes_html_a_link_or_an_image(attack):
     shown = web.result_html(rag_answer(f"Oui {attack} [1].\n- {attack}\n1. {attack}", question=attack, warnings=[attack], notes=[attack]))
-    shown += web.alerts_html(rag_answer("Oui [1].", warnings=[attack])) + web.notes_html(rag_answer("Oui [1].", notes=[attack]))
     shown += web.message_html(attack, attack)
     for tag in ("<script", "<img", "<iframe", "<svg", 'href="javascript', 'href="https://evil', "onerror=\"", "src='"):
         assert tag not in shown.lower()
@@ -126,6 +125,7 @@ def test_a_refusal_is_presented_as_a_refusal_without_any_proof(changes, title):
     answer = rag_answer(**{"cited": (), **changes})
     shown = web.result_html(answer)
     assert title in shown and "Ce que dit la loi" not in shown and "<mark>" not in shown
+    assert "Vérifiez ce point." in web.result_html(rag_answer(**{"cited": (), "warnings": ["Vérifiez ce point."], **changes}))
     assert web.no_answer(rag_answer("Oui [1].")) is None
 
 

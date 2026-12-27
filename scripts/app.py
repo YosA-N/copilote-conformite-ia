@@ -37,7 +37,7 @@ def cached_copilot(settings: Settings) -> Copilot:
     return make_copilot(settings)
 
 
-@st.cache_data(ttl=10, show_spinner=False)
+@st.cache_data(ttl=30, show_spinner=False)
 def ollama_ready(base_url: str) -> bool:
     return check_ollama(base_url).ok
 
@@ -57,9 +57,8 @@ def ask(question: str, settings: Settings) -> dict:
 
 def start(example: str | None = None) -> None:
     """A question was asked, typed or chosen among the examples: the page is locked until its answer is there."""
-    if example:
-        st.session_state.question = example
-    question = st.session_state.question.strip()
+    question = (example or st.session_state.question).strip()
+    st.session_state.question = question  # written back: without it, the field looked empty while the page was locked
     st.session_state.outcome = None if question else {"error": "Écrivez d'abord une question."}
     st.session_state.pending = question
 
@@ -110,12 +109,10 @@ def show_outcome(outcome: dict, show_passages: bool) -> None:
         return
     answer = outcome["answer"]
     st.html(web.result_html(answer))
-    for block in (web.alerts_html(answer), web.notes_html(answer)):
-        if block:
-            st.html(block)
     others = web.others_html(answer)
     if others:
-        with st.expander("Autres articles lus, non cités", expanded=answer.refused or answer.abstained):
+        nothing = answer.refused or answer.abstained
+        with st.expander("Articles lus" if nothing else "Autres articles lus, non cités", expanded=nothing):
             st.html(others)
     if show_passages and answer.passages:
         with st.expander("Passages donnés au modèle", expanded=True):
@@ -153,22 +150,25 @@ def main() -> None:
         st.form_submit_button("Poser la question", type="primary", on_click=start, disabled=busy)
     st.caption(web.page_message(remote_notice(settings)) if settings.remote else
                "Rien ne sort de votre ordinateur. Ce petit modèle se trompe souvent : ne vous en servez pas pour décider.")
-    place = st.empty()  # one place for the examples, then the wait, then the answer: each one replaces the other
+    # Two places: while the first shows the wait, the second is really empty (in a single place, the old examples stayed
+    # visible under the wait, because Streamlit keeps the previous elements of a container until the end of the run).
+    waiting, result = st.empty(), st.empty()
 
-    states.html(states_html(settings, notice))
     if busy:
         usual = "Comptez 45 secondes environ" if settings.remote else "Comptez 40 secondes environ, parfois plus d'une minute"
-        with place.container(), st.spinner(f"Recherche des articles, rédaction, puis contrôle des extraits. {usual}.", show_time=True):
+        with waiting, st.spinner(f"Recherche des articles, rédaction, puis contrôle des extraits. {usual}."):
+            states.html(states_html(settings, notice))
             st.session_state.outcome = ask(pending, settings)
         st.session_state.pending = ""
         st.rerun()
-    with place.container():
+    with result.container():
         if st.session_state.get("outcome"):
             show_outcome(st.session_state.outcome, show_passages)
         else:
             st.markdown("Ou essayez une de ces questions :")
             for number, example in enumerate(web.EXAMPLES):
                 st.button(example, key=f"example_{number}", on_click=start, args=(example,))
+    states.html(states_html(settings, notice))  # last: asking Ollama can take 4 s, and the rest of the page must not wait
 
 
 main()
