@@ -107,6 +107,7 @@ def test_the_key_is_never_shown_only_its_presence(page, monkeypatch):
 def test_the_configuration_keeps_the_page_on_this_computer_without_telemetry():
     settings = tomllib.loads((ROOT / ".streamlit" / "config.toml").read_text(encoding="utf-8"))
     assert settings["server"]["address"] == "localhost"
+    assert settings["server"]["allowedHosts"] == ["localhost", "127.0.0.1"]
     assert settings["browser"]["gatherUsageStats"] is False
     assert settings["client"]["showErrorDetails"] == "none"
 
