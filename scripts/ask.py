@@ -12,44 +12,17 @@ Usage, from the repository root:
 """
 
 import argparse
-import dataclasses
 import sys
 
-from compliance_copilot.config import INDEX_DIR, LLM_BACKENDS, Settings, load_settings
-from compliance_copilot.embeddings import EmbeddingError, make_embedder
-from compliance_copilot.index import IndexNotReadyError
-from compliance_copilot.llm import LLMError, make_chat_model, provider_name
+from compliance_copilot.config import LLM_BACKENDS, load_settings
+from compliance_copilot.copilot import COPILOT_ERRORS, apply_overrides, make_copilot, remote_notice, signature
 from compliance_copilot.privacy import PersonalDataError
-from compliance_copilot.rerank import RerankerError, make_reranker, resolve_search
-from compliance_copilot.rag import answer_question, passage_label, render_footer
+from compliance_copilot.rag import passage_label, render_footer
+from compliance_copilot.rerank import resolve_search
 
 
 def write_now(text: str) -> None:
     print(text, end="", flush=True)
-
-
-def remote_notice(settings: Settings) -> str:
-    return (
-        f"Mode distant : votre question et les extraits de loi sont envoyés à {provider_name(settings.llm_api_base_url)} "
-        f"({settings.generation_model}). N'y mettez aucune donnée personnelle."
-    )
-
-
-def signature(settings: Settings) -> str:
-    """Who wrote the answer, shown under every answer."""
-    if settings.remote:
-        return f"Réponse rédigée par {settings.generation_model}, modèle distant servi par {provider_name(settings.llm_api_base_url)}."
-    return f"Réponse rédigée par {settings.generation_model}, modèle local (Ollama), sans sortie de votre ordinateur."
-
-
-def apply_overrides(settings: Settings, backend: str | None, model: str | None) -> Settings:
-    """--backend replaces LLM_BACKEND for this run; --model replaces the model of the chosen mode
-    (LLM_API_MODEL in remote mode, LLM_MODEL in local mode)."""
-    if backend:
-        settings = dataclasses.replace(settings, llm_backend=backend)
-    if model:
-        settings = dataclasses.replace(settings, **{"llm_api_model" if settings.remote else "llm_model": model})
-    return settings
 
 
 def main() -> int:
@@ -66,9 +39,8 @@ def main() -> int:
     if notice:
         print(f"[INFO] {notice}\n")
     try:
-        embedder = make_embedder(settings, settings.query_embedding_device)
-        chat_model = make_chat_model(settings)
-    except (EmbeddingError, LLMError) as error:
+        copilot = make_copilot(settings)
+    except COPILOT_ERRORS as error:
         print(f"[ERREUR] {error}")
         return 1
     if settings.remote:
@@ -76,17 +48,11 @@ def main() -> int:
     print(f"Question : {question}\n")
     print("Réponse :" + (" (affichée après le contrôle de pertinence)" if settings.answer_judge != "off" else ""))
     try:
-        answer = answer_question(
-            question, INDEX_DIR, embedder, chat_model, k=args.k or settings.search_k, on_text=write_now,
-            mode=settings.search_mode, lexicon=settings.search_lexicon, max_per_article=settings.search_max_per_article,
-            first_paragraph=settings.search_first_paragraph,
-            reranker=make_reranker(settings), rerank_candidates=settings.search_rerank_candidates, rewrite=settings.search_rewrite,
-            judge=settings.answer_judge,
-        )
+        answer = copilot.ask(question, on_text=write_now, k=args.k)
     except PersonalDataError as refusal:  # raised by the core before the search and before anything is sent
         print(f"\n[REFUS] {refusal}")
         return 2
-    except (IndexNotReadyError, EmbeddingError, LLMError, RerankerError) as error:
+    except COPILOT_ERRORS as error:
         print(f"\n[ERREUR] {error}")
         return 1
 

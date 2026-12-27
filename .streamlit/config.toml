@@ -1,0 +1,23 @@
+# Settings of the web page (scripts/app.py). It is read when Streamlit is started from the root of the repository.
+
+[server]
+address = "localhost"  # this computer only: the page is never reachable from the network
+headless = true  # Streamlit does not ask for an e-mail address on the first launch
+
+[browser]
+gatherUsageStats = false  # no telemetry
+
+[client]
+toolbarMode = "minimal"  # no developer menu
+showErrorDetails = "none"  # an unexpected error never shows a trace on the page
+
+[theme]
+base = "light"
+primaryColor = "#0b5d5e"
+backgroundColor = "#ffffff"
+secondaryBackgroundColor = "#eef3f2"
+textColor = "#1c2b33"
+borderColor = "#c9d5d3"
+font = "sans-serif"
+headingFont = "serif"
+baseRadius = "4px"

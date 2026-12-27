@@ -23,13 +23,14 @@ import urllib.request
 from datetime import datetime
 from pathlib import Path
 
-from compliance_copilot.config import EVAL_DIR, INDEX_DIR, LLM_BACKENDS, Settings, load_settings
-from compliance_copilot.embeddings import EmbeddingError, make_embedder
+from compliance_copilot.config import EVAL_DIR, LLM_BACKENDS, Settings, load_settings
+from compliance_copilot.copilot import apply_overrides, make_copilot
+from compliance_copilot.embeddings import EmbeddingError
 from compliance_copilot.evaluation import describe_reference, first_hit_rank, load_questions
 from compliance_copilot.index import IndexNotReadyError
-from compliance_copilot.llm import LLMError, make_chat_model
-from compliance_copilot.rag import ABSTENTION, ANSWER_RESERVE_TOKENS, RagAnswer, answer_question, render_footer
-from compliance_copilot.rerank import make_reranker, resolve_search
+from compliance_copilot.llm import LLMError
+from compliance_copilot.rag import ABSTENTION, ANSWER_RESERVE_TOKENS, RagAnswer, render_footer
+from compliance_copilot.rerank import resolve_search
 from compliance_copilot.sources import SOURCES
 
 QUESTION_FILES = [EVAL_DIR / "questions_v0.jsonl", EVAL_DIR / "questions_offtopic_v0.jsonl"]
@@ -288,11 +289,7 @@ def main() -> int:
     args = parser.parse_args()
     output = EVAL_DIR / f"answers_{args.version}.md"
 
-    settings = load_settings()
-    if args.backend:
-        settings = dataclasses.replace(settings, llm_backend=args.backend)
-    if args.model:  # the model of the chosen mode
-        settings = dataclasses.replace(settings, **{"llm_api_model" if settings.remote else "llm_model": args.model})
+    settings = apply_overrides(load_settings(), args.backend, args.model)
     if args.reasoning_effort is not None:
         settings = dataclasses.replace(settings, llm_api_reasoning_effort=args.reasoning_effort.strip().lower())
     settings, notice = resolve_search(settings)
@@ -301,9 +298,7 @@ def main() -> int:
     if settings.remote:
         print(f"[API] Modèle distant {settings.generation_model} ({settings.llm_api_base_url}) : questions de test seulement, "
               "aucune donnée personnelle.", flush=True)
-    embedder = make_embedder(settings, settings.query_embedding_device)
-    chat_model = make_chat_model(settings)
-    reranker = make_reranker(settings)
+    copilot = make_copilot(settings)
     wanted = {id_.strip() for id_ in args.ids.split(",") if id_.strip()} if args.ids else None
     question_sets = [(path, [q for q in load_questions(path) if wanted is None or q.id in wanted]) for path in args.questions]
     if wanted is not None:
@@ -339,12 +334,7 @@ def main() -> int:
             continue
         print(f"{question.id} : {question.question}", flush=True)
         try:
-            answer = answer_question(
-                question.question, INDEX_DIR, embedder, chat_model, k=settings.search_k, mode=settings.search_mode,
-                lexicon=settings.search_lexicon, max_per_article=settings.search_max_per_article, judge=settings.answer_judge,
-                first_paragraph=settings.search_first_paragraph,
-                reranker=reranker, rerank_candidates=settings.search_rerank_candidates, rewrite=settings.search_rewrite,
-            )
+            answer = copilot.ask(question.question)
         except (IndexNotReadyError, EmbeddingError, LLMError) as error:
             print(f"[ERREUR] {error}")
             if rows:

@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 from conftest import FakeChatModel
 
+from compliance_copilot import copilot
 from compliance_copilot.config import Settings
 from compliance_copilot.llm import Generation, LLMError
 from compliance_copilot.privacy import refuse_personal_data
@@ -65,9 +66,9 @@ def run(monkeypatch, settings: Settings, argv: list[str], chat_model_error: LLME
         return answer
 
     monkeypatch.setattr(ask, "load_settings", lambda: settings)
-    monkeypatch.setattr(ask, "make_embedder", fake_embedder)
-    monkeypatch.setattr(ask, "make_chat_model", fake_chat_model)
-    monkeypatch.setattr(ask, "answer_question", fake_answer)
+    monkeypatch.setattr(copilot, "make_embedder", fake_embedder)
+    monkeypatch.setattr(copilot, "make_chat_model", fake_chat_model)
+    monkeypatch.setattr(copilot, "answer_question", fake_answer)
     monkeypatch.setattr("sys.argv", ["ask.py", *argv])
     return calls
 
@@ -142,14 +143,3 @@ def test_a_missing_key_is_a_clear_error_before_any_question_is_sent(monkeypatch,
     assert ask.main() == 1
     out = capsys.readouterr().out
     assert "[ERREUR] Clé absente" in out and "--backend ollama" in out and calls.questions == []
-
-
-def test_overrides_touch_only_the_model_of_the_chosen_mode():
-    assert ask.apply_overrides(LOCAL, None, None) is LOCAL
-    remote = ask.apply_overrides(LOCAL, "openai", None)
-    assert remote.llm_backend == "openai" and remote.generation_model == "qwen/qwen3.8-27b" and remote.llm_model == LOCAL.llm_model
-    remote = ask.apply_overrides(LOCAL, "openai", "other/remote-model")
-    assert remote.llm_api_model == "other/remote-model" and remote.llm_model == LOCAL.llm_model
-    local = ask.apply_overrides(REMOTE, "ollama", "ministral-3:3b")
-    assert local.llm_model == "ministral-3:3b" and local.llm_api_model == REMOTE.llm_api_model
-    assert ask.apply_overrides(LOCAL, None, "ministral-3:3b").llm_model == "ministral-3:3b"

@@ -1,0 +1,90 @@
+/* The web page of the copilot. One idea: what is written by the copilot is set in sans serif, and the exact words of
+   the law are set in serif under a highlighter, beside the answer, like the notes in the margin of an annotated code. */
+
+:root {
+  --cc-ink: #1c2b33;
+  --cc-quiet: #51636b;
+  --cc-green: #0b5d5e;
+  --cc-line: #c9d5d3;
+  --cc-marker: #ffe88a;
+  --cc-alert: #fdf0e2;
+  --cc-alert-ink: #7a3410;
+  --cc-serif: "Source Serif", "Source Serif 4", "Source Serif Pro", Georgia, serif;
+}
+
+.stMainBlockContainer { max-width: 76rem; padding: 3rem 3rem 4rem; }
+
+.cc-intro { max-width: 44rem; color: var(--cc-ink); }
+.cc-intro h1 { font: 600 2.2rem/1.2 var(--cc-serif); letter-spacing: -0.01em; margin: 0 0 0.75rem; padding: 0; }
+.cc-intro p { font-size: 1.1rem; line-height: 1.55; margin: 0; }
+
+mark { background: linear-gradient(transparent 8%, var(--cc-marker) 8%, var(--cc-marker) 94%, transparent 94%); color: inherit; padding: 0 0.1em;
+  -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+
+.cc-result { color: var(--cc-ink); margin-top: 0.5rem; }
+.cc-result h2.cc-question { font: 600 1.6rem/1.3 var(--cc-serif); margin: 0 0 1.25rem; padding: 0; max-width: 44rem; }
+.cc-columns { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 3rem; align-items: start; }
+.cc-columns.cc-single { grid-template-columns: minmax(0, 44rem); }
+.cc-answer { font-size: 1.08rem; line-height: 1.65; }
+.cc-answer p, .cc-answer ul, .cc-answer ol { margin: 0 0 1rem; }
+.cc-answer li { margin-bottom: 0.4rem; }
+
+.cc-ref { display: inline-block; min-width: 1.45em; padding: 0 0.35em; margin: 0 0.1em; border-radius: 3px; background: var(--cc-green); color: #fff !important;
+  font-size: 0.78em; font-weight: 600; line-height: 1.5; text-align: center; text-decoration: none !important; }
+.cc-ref:hover { background: #083f40; }
+.cc-ref:focus-visible, .cc-result a:focus-visible, .cc-result summary:focus-visible { outline: 3px solid var(--cc-marker); outline-offset: 2px; }
+
+.cc-proof { border-left: 3px solid var(--cc-marker); padding-left: 1.5rem; }
+.cc-proof > h2 { font: 600 1.15rem/1.3 var(--cc-serif); margin: 0 0 1rem; padding: 0; }
+.cc-source { margin-bottom: 1.75rem; scroll-margin-top: 5rem; }
+.cc-source:target .cc-number { background: var(--cc-alert-ink); }
+.cc-source h3 { font: 600 1rem/1.4 "Source Sans", sans-serif; margin: 0; padding: 0; }
+.cc-number { display: inline-block; min-width: 1.45em; margin-right: 0.5em; border-radius: 3px; background: var(--cc-green); color: #fff; font-size: 0.85em; text-align: center; }
+.cc-title { color: var(--cc-quiet); font-size: 0.92rem; line-height: 1.4; margin: 0.15rem 0 0.6rem; }
+.cc-source blockquote { font: 400 1.02rem/1.6 var(--cc-serif); color: var(--cc-ink); border: 0; margin: 0 0 0.7rem; padding: 0; }
+.cc-source details { margin-bottom: 0.7rem; }
+.cc-source summary { cursor: pointer; list-style: none; }
+.cc-source summary::-webkit-details-marker { display: none; }
+.cc-start { font: 400 1.02rem/1.6 var(--cc-serif); }
+.cc-more { display: block; color: var(--cc-green); font-size: 0.9rem; text-decoration: underline; }
+.cc-source details[open] summary { display: none; }
+.cc-none { color: var(--cc-quiet); font-size: 0.95rem; }
+.cc-link { font-size: 0.92rem; margin: 0; }
+.cc-link span { color: var(--cc-quiet); margin-left: 0.4rem; }
+.cc-result a:not(.cc-ref), .cc-notes a, .cc-others a { color: var(--cc-green); text-decoration: underline; text-underline-offset: 2px; }
+
+.cc-silence { max-width: 44rem; background: #eef3f2; border-radius: 4px; padding: 1.25rem 1.5rem; }
+.cc-silence h3 { font: 600 1.2rem/1.35 var(--cc-serif); margin: 0 0 0.4rem; padding: 0; }
+.cc-silence p { margin: 0; line-height: 1.55; }
+
+.cc-alerts, .cc-message { background: var(--cc-alert); border-left: 3px solid var(--cc-alert-ink); padding: 0.9rem 1.25rem; color: var(--cc-ink); }
+.cc-alerts h3, .cc-message h3 { font: 600 1rem/1.4 "Source Sans", sans-serif; color: var(--cc-alert-ink); margin: 0 0 0.35rem; padding: 0; }
+.cc-message { max-width: 44rem; }
+.cc-message p { margin: 0; line-height: 1.55; overflow-wrap: anywhere; }
+.cc-alerts ul { margin: 0; padding-left: 1.1rem; }
+.cc-alerts li { line-height: 1.5; margin-bottom: 0.3rem; font-size: 0.97rem; }
+
+.cc-notes p { border-left: 3px solid var(--cc-line); padding-left: 1.25rem; line-height: 1.5; margin: 0; overflow-wrap: anywhere; }
+.cc-legal { border-top: 1px solid var(--cc-line); padding-top: 0.9rem; color: var(--cc-ink); font-weight: 600; margin: 0; }
+.cc-meta { color: var(--cc-quiet); font-size: 0.9rem; margin: 0.3rem 0 0; }
+
+.cc-others { margin: 0; padding-left: 1.1rem; }
+.cc-others li { margin-bottom: 0.4rem; line-height: 1.45; }
+.cc-others span { color: var(--cc-quiet); font-size: 0.92rem; }
+.cc-passage { border-top: 1px solid var(--cc-line); padding: 0.5rem 0; }
+.cc-passage summary { cursor: pointer; font-weight: 600; }
+.cc-passage p { font-family: var(--cc-serif); line-height: 1.6; margin: 0.5rem 0; max-width: 48rem; }
+
+.cc-name { font-size: 0.93rem; line-height: 1.45; color: var(--cc-quiet); }
+.cc-name strong { font: 600 1.25rem/1.3 var(--cc-serif); color: var(--cc-ink); }
+
+ul.cc-state { margin: 0 !important; padding: 0 !important; list-style: none; font-size: 0.93rem; line-height: 1.5; }
+ul.cc-state li { margin: 0 0 0.35rem !important; padding: 0 0 0 1.15rem !important; position: relative; font-size: inherit !important; }
+.cc-state li::before { content: ""; position: absolute; left: 0; top: 0.45em; width: 0.6rem; height: 0.6rem; border-radius: 50%; background: var(--cc-green); }
+.cc-state li.cc-off::before { background: transparent; box-shadow: inset 0 0 0 2px var(--cc-alert-ink); }
+
+@media (max-width: 60rem) {
+  .stMainBlockContainer { padding: 3rem 1.25rem 3rem; }
+  .cc-columns { grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
+  .cc-intro h1 { font-size: 1.9rem; }
+}
