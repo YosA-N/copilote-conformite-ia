@@ -1,6 +1,6 @@
 # Examen 3 : mode distant, version 2
 
-**État : en cours, aucun résultat.** Les sections 1 à 4 ont été écrites et commitées **avant la première passe** ; elles ne changent plus. Règles suivies : [`protocol_exam3.md`](protocol_exam3.md).
+**État : en cours, 1 passe sur 3, aucun verdict.** Les sections 1 à 4 ont été écrites et commitées **avant la première passe** (commit `9a90f16`) ; elles ne changent plus. Règles suivies : [`protocol_exam3.md`](protocol_exam3.md).
 
 ## 1. Provenance des questions
 
@@ -109,4 +109,28 @@ Règle de la section 6 du protocole : « déjà vu » si une des 86 questions co
 
 ## 5. Passes
 
-Pas encore commencées.
+Réponses brutes, commitées sans aucune retouche. Avant chaque passe : `git diff --stat exam3-config -- src scripts requirements.txt` ne montre rien.
+
+| Passe | Date | Réponses | Requêtes à Groq | Sur secteur | Fichier |
+|---|---|---|---|---|---|
+| 1 | 28/12/2026, 0 h 31 à 0 h 57 | 28 sur 28, en une fois | 93 | avant et après | `answers_exam3_remote_1.md` |
+| 2 | à faire | | | | |
+| 3 | à faire | | | | |
+
+- Les requêtes sont comptées d'après les étapes enregistrées, sans les nouvelles tentatives après une limite de débit. Passe 1 : 28 reformulations, 28 rédactions, 25 jugements et 12 réécritures. Le protocole en prévoyait environ 86. Une requête de plus a servi à relever les limites du compte avant la passe (`check_api.py`).
+- Le quota de 100 requêtes par jour se recharge peu à peu : une requête toutes les 14 min 24 s, d'après les en-têtes de Groq.
+- En-tête du fichier vérifié après la première réponse : juge par extrait, reranker, reformulation, 5 passages.
+
+### Mesures du code : ce ne sont pas des verdicts
+
+| Passe | Réponses données (24 avec article attendu) | Abstentions du juge | f11, sans article attendu | Hors sujet refusés | Réponses réécrites | Réponses coupées | Temps par question : médian, max |
+|---|---|---|---|---|---|---|---|
+| 1 | 23 | 1 (f16) | répond | 3 sur 3 | 12 | 0 | 29 s, 47 s |
+
+Une réponse donnée n'est pas forcément juste : seule la relecture le dira.
+
+| Passe | Questions servies, sujets déjà vus (21) | Questions servies, sujets nouveaux (3) | Articles attendus trouvés |
+|---|---|---|---|
+| 1 | 18 | 3 | 25 sur 37 |
+
+« Servie » : au moins un article attendu dans les 5 passages, au niveau de l'article. Passe 1 : article attendu absent pour f02, f04 et f24, qui ont pourtant reçu une réponse. Pour f18, l'article 5 de l'AI Act est trouvé, mais pas les points f à h de son paragraphe 1, ni l'article 9 du RGPD.
