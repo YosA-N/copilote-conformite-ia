@@ -28,6 +28,7 @@ from compliance_copilot.evaluation import article_level, first_hit_rank, load_qu
 from compliance_copilot.index import (
     _first_paragraphs,
     _keyword_index,
+    closest_chunks,
     limit_per_article,
     open_collection,
     read_manifest,
@@ -156,8 +157,7 @@ def load_cases(settings) -> tuple[list[Case], dict[str, str], dict[str, str]]:
     records = {(entry := json.loads(line))["id"]: entry for line in RECORDS.read_text(encoding="utf-8").splitlines()}
     questions = [(name, q) for name in SETS for q in load_questions(EVAL_DIR / f"{name}.jsonl") if q.expected]
     manifest = read_manifest(INDEX_DIR)
-    collection = open_collection(INDEX_DIR)
-    stored = collection.get(include=["documents"])
+    stored = open_collection(INDEX_DIR).get(include=["documents"])
     texts = dict(zip(stored["ids"], stored["documents"]))
     keyword_index = _keyword_index(INDEX_DIR, manifest)
     embedder, vectors = make_embedder(settings, settings.query_embedding_device), DiskCache(CACHE_DIR / "vectors.jsonl")
@@ -168,7 +168,7 @@ def load_cases(settings) -> tuple[list[Case], dict[str, str], dict[str, str]]:
     found = vectors.get([DiskCache.key(embedder.model, text) for text in asked], asked, embedder.embed)
     cases = []
     for (name, question), text, vector in zip(questions, asked, found):
-        by_vector = collection.query(query_embeddings=[vector], n_results=CANDIDATES, include=[])["ids"][0]
+        by_vector = list(closest_chunks(vector, INDEX_DIR, manifest, CANDIDATES))
         by_keywords = [i for i, _ in keyword_index.search(text, CANDIDATES + KEYWORD_CANDIDATES)]
         cases.append(Case(name, question.id, text, article_level(question.expected), by_vector, by_keywords,
                           [p["id"] for p in records[question.id]["passages"]]))
