@@ -103,9 +103,13 @@ Comptez environ 40 secondes par réponse en mode local. Le [mode distant](docs/m
 | [docs/mode_distant.md](docs/mode_distant.md) | Activer Groq, données envoyées, quota |
 | [docs/securite.md](docs/securite.md) | Revue de sécurité |
 | [docs/questions_entretien.md](docs/questions_entretien.md) | 20 questions pour comprendre le projet |
-| [eval/](eval/) | Questions, réponses brutes, relectures et mesures |
+| [eval/](eval/README.md) | Questions, réponses brutes, relectures et mesures |
 
 Le code a été écrit avec [Claude Code](https://claude.com/claude-code). L'auteur a fixé les objectifs, pris les décisions et validé les relectures.
+
+## In English
+
+A French-language RAG assistant that answers small organisations' questions about the GDPR and the EU AI Act. The model must first quote the law; the code checks every quote word for word and refuses to answer when none is found. It runs locally (Ollama, Chroma) or with a larger hosted model. Every answer, review and failed idea is in [`eval/`](eval/README.md). On its last completed exam (28 unseen questions, 3 runs), the hosted mode averaged 13.3 correct and 1.0 dangerous answers: useful, but always check the cited article.
 
 ## Sources juridiques
 
