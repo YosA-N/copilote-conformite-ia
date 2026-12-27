@@ -7,7 +7,11 @@ In local mode nothing leaves the computer, so nothing is blocked.
 
 The guard lives in the core: rag.answer_question calls refuse_personal_data() first, before the search and
 before any call to the API, so every entry point (scripts/ask.py, a web interface…) is protected without
-having to think of it. An entry point only has to show the PersonalDataError it receives.
+having to think of it. An entry point only has to show the PersonalDataError it receives. The two functions
+that scripts call directly, rag.answer_from_passages and rewrite.rewrite_terms, call it first too.
+
+The guard fails closed: if the check itself cannot be done, whatever the reason, nothing is sent
+(PersonalDataCheckError), and a model that does not clearly say it is local (remote is False) counts as remote.
 """
 
 import re
@@ -42,18 +46,31 @@ class PersonalDataError(ValueError):
         self.provider = provider
 
 
+class PersonalDataCheckError(PersonalDataError):
+    """The check could not be done (unexpected error) and the model is remote: nothing was sent, out of caution."""
+
+    def __init__(self, provider: str):
+        super().__init__([], provider)
+        self.args = (check_failure_message(provider),)
+
+
 class RemoteOrLocal(Protocol):
     remote: bool
     provider: str
 
 
 def refuse_personal_data(question: str, chat_model: RemoteOrLocal) -> None:
-    """Raise PersonalDataError when the model is remote and the question holds personal data; nothing otherwise."""
-    if not getattr(chat_model, "remote", False):
+    """Raise PersonalDataError when the model is remote and the question holds personal data, or when the check
+    fails (PersonalDataCheckError); nothing otherwise. Only a model whose remote is exactly False is local."""
+    if getattr(chat_model, "remote", None) is False:
         return
-    kinds = personal_data_found(question)
+    provider = getattr(chat_model, "provider", "l'API distante")
+    try:
+        kinds = personal_data_found(question)
+    except Exception as error:  # any failure: without the check, nothing may leave the computer
+        raise PersonalDataCheckError(provider) from error
     if kinds:
-        raise PersonalDataError(kinds, getattr(chat_model, "provider", "l'API distante"))
+        raise PersonalDataError(kinds, provider)
 
 
 def refusal_message(kinds: list[str], provider: str) -> str:
@@ -63,4 +80,12 @@ def refusal_message(kinds: list[str], provider: str) -> str:
         f"La question contient {found} : en mode distant, rien n'a été envoyé à {provider}. "
         "Reformulez-la sans ces données (par exemple « un client » plutôt que ses coordonnées), "
         "ou passez en mode local avec --backend ollama."
+    )
+
+
+def check_failure_message(provider: str) -> str:
+    """The check failed: what happened and what to do; the question is never repeated."""
+    return (
+        f"Le contrôle des données personnelles n'a pas pu être fait : rien n'a été envoyé à {provider}. "
+        "Réessayez, ou passez en mode local avec --backend ollama."
     )
