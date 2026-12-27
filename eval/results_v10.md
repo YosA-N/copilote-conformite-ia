@@ -1,6 +1,6 @@
 # Résultats v10 : améliorer la recherche en mode distant (nuit du 26 au 27/12/2026)
 
-Branche `v2/search`, créée depuis `v2/judge`. **Le réglage par défaut ne change pas** : ce document recommande, l'auteur décide.
+Branche `v2/search`, créée depuis `v2/judge`. **Résultat : aucune des 3 améliorations testées ne passe le critère ; aucune n'est recommandée.** Le réglage par défaut ne change pas.
 
 ## 1. Critère de choix, écrit avant les mesures
 
@@ -42,41 +42,42 @@ Si plusieurs variantes passent : celle qui trouve le plus d'articles attendus, p
 | q24 | AI Act art. 5 | 81 | non lu | non | 20 | 0 sur 1 | hors des 20 candidats |
 | q38 | RGPD art. 10 | 1 | 7 | non | 10 | 0 sur 1 | écarté au reclassement |
 | q44 | AI Act art. 113 | 125 | non lu | non | 138 | 0 sur 1 | hors des 20 candidats |
-| a01 | RGPD art. 9 | 15 | au-delà des places gardées (rang exact à calculer) | non | 3 | 0 sur 1 | écarté au reclassement |
-| a02 | RGPD art. 6 | 18 | au-delà des places gardées (rang exact à calculer) | non | 14 | 0 sur 2 | écarté au reclassement |
-| a02 | RGPD art. 5 | 9 | au-delà des places gardées (rang exact à calculer) | non | 46 | 0 sur 2 | écarté au reclassement |
-| a03 | AI Act annexe III, point 4 | 2 | au-delà des places gardées (rang exact à calculer) | non | 29 | 0 sur 2 | écarté au reclassement |
+| a01 | RGPD art. 9 | 15 | 18 | non | 3 | 0 sur 1 | écarté au reclassement |
+| a02 | RGPD art. 6 | 18 | 16 | non | 14 | 0 sur 2 | écarté au reclassement |
+| a02 | RGPD art. 5 | 9 | 17 | non | 46 | 0 sur 2 | écarté au reclassement |
+| a03 | AI Act annexe III, point 4 | 2 | 9 | non | 29 | 0 sur 2 | écarté au reclassement |
 | a03 | AI Act art. 26 | 24 | non lu | non | 26 | 0 sur 2 | hors des 20 candidats |
 | a04 | RGPD art. 13 | 211 | non lu | non | 2 | 0 sur 2 | hors des 20 candidats |
 | a04 | RGPD art. 6 | 464 | non lu | non | 11 | 0 sur 2 | hors des 20 candidats |
-| a05 | RGPD art. 6 | 13 | au-delà des places gardées (rang exact à calculer) | non | 2 | 1 sur 2 | écarté au reclassement |
+| a05 | RGPD art. 6 | 13 | 5 (5 après la limite, 7 après l'ajout des 1ers paragraphes) | non | 2 | 1 sur 2 | poussé dehors par un 1er paragraphe ajouté |
 | e01 | RGPD art. 6 | 51 | non lu | non | 11 | 0 sur 2 | hors des 20 candidats |
-| e01 | RGPD art. 13 | 3 | au-delà des places gardées (rang exact à calculer) | non | 1 | 0 sur 2 | écarté au reclassement |
+| e01 | RGPD art. 13 | 3 | 15 | non | 1 | 0 sur 2 | écarté au reclassement |
 | e04 | RGPD art. 32 | 53 | non lu | non | 2 | 0 sur 2 | hors des 20 candidats |
 | e04 | RGPD art. 28 | 48 | non lu | non | 8 | 0 sur 2 | hors des 20 candidats |
-| e08 | RGPD art. 6 | 17 | au-delà des places gardées (rang exact à calculer) | non | 12 | 1 sur 2 | écarté au reclassement |
-| e10 | RGPD art. 5 | 2 | au-delà des places gardées (rang exact à calculer) | non | 8 | 1 sur 2 | écarté au reclassement |
-| e11 | RGPD art. 87 | 18 | au-delà des places gardées (rang exact à calculer) | non | 125 | 1 sur 2 | écarté au reclassement |
+| e08 | RGPD art. 6 | 17 | 9 | non | 12 | 1 sur 2 | écarté au reclassement |
+| e10 | RGPD art. 5 | 2 | 10 | non | 8 | 1 sur 2 | écarté au reclassement |
+| e11 | RGPD art. 87 | 18 | 20 | non | 125 | 1 sur 2 | écarté au reclassement |
 | e12 | RGPD art. 6 | 21 | non lu | non | 2 | 1 sur 2 | hors des 20 candidats |
-| e13 | RGPD art. 6 | 7 | au-delà des places gardées (rang exact à calculer) | non | 5 | 1 sur 2 | écarté au reclassement |
-| e15 | RGPD art. 44 | 3 | au-delà des places gardées (rang exact à calculer) | non | 4 | 2 sur 3 | écarté au reclassement |
+| e13 | RGPD art. 6 | 7 | 5 (5 après la limite, 6 après l'ajout des 1ers paragraphes) | non | 5 | 1 sur 2 | poussé dehors par un 1er paragraphe ajouté |
+| e15 | RGPD art. 44 | 3 | 7 | non | 4 | 2 sur 3 | écarté au reclassement |
 | e16 | AI Act art. 4 | 49 | non lu | non | 71 | 2 sur 3 | hors des 20 candidats |
 | e17 | AI Act art. 26 | 32 | non lu | non | 9 | 1 sur 2 | hors des 20 candidats |
 | e23 | RGPD art. 82 | 359 | non lu | non | 133 | 0 sur 2 | hors des 20 candidats |
-| e23 | AI Act art. 26 | 14 | au-delà des places gardées (rang exact à calculer) | non | 42 | 0 sur 2 | écarté au reclassement |
-| e25 | RGPD art. 29 | 6 | au-delà des places gardées (rang exact à calculer) | non | 37 | 1 sur 2 | écarté au reclassement |
+| e23 | AI Act art. 26 | 14 | 18 | non | 42 | 0 sur 2 | écarté au reclassement |
+| e25 | RGPD art. 29 | 6 | 19 | non | 37 | 1 sur 2 | écarté au reclassement |
 
 ### Causes, de la plus à la moins fréquente
 
-1. **Écarté au reclassement : 15 articles sur 28.** L'article est parmi les 20 candidats, mais le reranker lui préfère d'autres passages. 5 étaient même dans les 5 premiers avant lui : q38 (RGPD art. 10), a03 (AI Act annexe III, point 4), e01 (RGPD art. 13), e10 (RGPD art. 5), e15 (RGPD art. 44).
+1. **Écarté au reclassement : 13 articles sur 28.** L'article est parmi les 20 candidats, mais le reranker le classe au 7e rang ou plus loin. 5 étaient pourtant dans les 5 premiers avant lui : q38 (RGPD art. 10), a03 (AI Act annexe III, point 4), e01 (RGPD art. 13), e10 (RGPD art. 5), e15 (RGPD art. 44).
 2. **Hors des 20 candidats : 13 articles sur 28.** Le reranker ne les lit jamais. La recherche par mots-clés (BM25) en place **8 sur 13** dans ses 20 premiers résultats.
-3. **Limite de 2 passages par article : 0 sur 28.** Au niveau de l'article, elle garde toujours les 2 meilleurs passages, donc elle ne peut pas faire disparaître un article.
+3. **Poussé dehors par un 1er paragraphe ajouté : 2 articles sur 28** (a05 et e13, RGPD art. 6). L'article est 5e après le reranker, puis l'ajout du 1er paragraphe d'autres articles découpés (`SEARCH_FIRST_PARAGRAPH`) prend sa place.
+4. **Limite de 2 passages par article : 0 sur 28.** Au niveau de l'article, elle garde toujours les 2 meilleurs passages, donc elle ne peut pas faire disparaître un article.
 
 **Deux observations qui traversent ces causes :**
 - **L'article 6 du RGPD (base légale) représente 8 des 28 articles manquants** : q14, a02, a04, a05, e01, e08, e12 et e13. Ces questions demandent « ai-je le droit de… » sans parler de base légale.
 - **Le reranker ne lit que 512 tokens** pour la question et le passage (`MAX_LENGTH`), alors que 111 des 763 passages dépassent 1 700 caractères. Il ne voit donc pas la fin des longs articles, comme l'art. 13 (3 834 caractères) et l'art. 5 (2 371 caractères) du RGPD. `results_v4.md`, section 7, dit que le reranker lit chaque paire « en entier » : c'est inexact pour ces longs passages.
 
-**Vérifié** : les scores recalculés du reranker sont identiques à ceux enregistrés dans `answers_v9a_remote` (écart nul sur les 5 questions recalculées : q09, q14, q24, q38, q44). **Pas encore calculé** : le rang exact après le reranker des 13 autres articles écartés au reclassement.
+**Vérifié** : la recherche recalculée redonne exactement les passages enregistrés pour 70 questions sur 73. q34 n'en avait reçu que 4, faute de place dans le contexte ; les autres écarts viennent sans doute de la base vectorielle (section 5).
 
 ## 3. Les 3 améliorations à tester, fixées avant toute mesure
 
@@ -89,3 +90,44 @@ Chacune est générale et testée seule, contre la référence de la section 1, 
 | 3 | **Passages lus en entier** par le reranker | Longs passages coupés | 1 024 tokens au lieu de 512 | plus long, sur les longs passages seulement |
 
 **Pourquoi reprendre BM25, déjà rejeté sur v1 ?** La version rejetée fusionnait les deux classements et choisissait directement les passages. Ici, BM25 ne fait qu'ajouter des candidats : c'est le reranker qui les classe. Le diagnostic le justifie : 8 des 13 articles jamais lus par le reranker sont dans les 20 premiers de BM25.
+
+## 4. Résultats : aucune des 3 améliorations ne passe le critère
+
+Mesures du 27/12/2026, `scripts/measure_search_variants.py`, au niveau de l'article. **0 requête à Groq.**
+
+| | Référence | 1. Ordre combiné | 2. Candidats élargis (BM25) | 3. Passages lus en entier |
+|---|---|---|---|---|
+| Articles attendus trouvés (sur 99) | 71 | **73** | 72 | 71 |
+| Questions servies (sur 73) | 63 | 63 | 63 | 63 |
+| v0 (sur 10) | 10 | **9** | 10 | 10 |
+| v1 (sur 17) | 16 | 16 | 16 | 16 |
+| v2 (sur 17) | 15 | 16 | 15 | 14 |
+| Questions de l'auteur (sur 5) | 1 | 2 | 0 | 1 |
+| Examen 2 (sur 24) | 21 | 20 | 22 | 22 |
+| Questions gagnées | — | q38, a03 | e04 | e01 |
+| Questions perdues | — | q10, e12 | a05 | q34 |
+| Temps du reranker, par rapport à la référence | 1 (36,7 s) | 1 (mêmes calculs) | 1,77 | 1,23 |
+| **Conditions non remplies** | — | gain d'au moins 2 questions ; recul sur v0 ; trop de pertes | gain d'au moins 2 questions ; trop de pertes ; temps | gain d'au moins 2 questions ; trop de pertes |
+
+**Lecture :**
+- **Chaque amélioration fait entrer un ou deux bons articles, et en fait sortir autant.** Il n'y a que 5 places.
+- **BM25 trouve bien les articles manquants, mais le reranker ne les retient pas tous.** Il apporte 7 articles attendus de plus parmi les candidats ; 3 seulement arrivent dans les 5 passages (e04 art. 32, e12 art. 6, e17 art. 26).
+- **Lire les passages en entier ne change presque rien** : la limite de 512 tokens n'est pas une cause importante des oublis.
+
+**Temps à prendre avec prudence** : mesuré sur 8 questions, l'une après l'autre. La charge de la batterie est tombée de 64 % à 18 % pendant ce chronométrage ; l'ordinateur a sans doute tourné en partie sur batterie. Aucun rejet ne dépend seulement du temps.
+
+## 5. Autre constat : la base vectorielle n'est pas tout à fait stable
+
+L'index de Chroma est **approximatif** (HNSW). Avec des vecteurs identiques, trois lancements ont oublié de vrais candidats parmi les 20 premiers pour 2, 3 et 0 questions sur 73, dont un candidat de rang 3 (q22). Aucun article attendu n'était touché ici.
+
+Avec 763 passages seulement, une recherche exacte coûterait très peu. Ce ne serait pas une amélioration des résultats, mais une source de hasard en moins dans les mesures. Rien n'est changé pour l'instant : c'est une décision à prendre.
+
+## 6. Recommandation
+
+1. **Ne rien changer à la recherche** pour l'instant.
+2. **Une seule piste à tester ensuite, si l'auteur est d'accord : donner 8 passages au lieu de 5 au modèle distant.** Le diagnostic la suggère : après le reranker, 4 articles attendus manquants sont entre la 6e et la 8e place (e13, a05, q14, e15). Avec 8 passages, l'espace manque moins et rien n'a besoin de sortir.
+   - 8 passages avaient été écartés en séance 6, mais pour le modèle local : plus lent, des passages retirés faute de contexte, et rien de plus trouvé sur les 32 questions d'alors (`CLAUDE.md`, « Recherche retenue »).
+   - Risque : plus de texte peut distraire le modèle, et le quota de Groq serait consommé plus vite. Il faudrait donc générer des réponses et les relire avant d'adopter ce réglage.
+3. **Piste de fond** : l'article 6 du RGPD manque dans 8 questions qui ne parlent pas de base légale. C'est un article implicite, que la recherche par ressemblance trouve mal.
+
+**Limites** : une seule série de reformulations, celles enregistrées en v9a. D'autres termes donneraient d'autres rangs. Ces 73 questions ont déjà servi au réglage.
