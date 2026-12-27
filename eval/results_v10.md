@@ -190,10 +190,10 @@ Mesure du 27/12/2026, avec les scores du reranker déjà en cache. **0 requête 
 | Questions perdues / gagnées | 0 / 0 | 0 / 0 |
 | Questions dont les passages changent par rapport à avant | 1 (a02) | 1 (e01) |
 
-- **Les deux changements viennent de vrais candidats que l'ancien index oubliait.** Pour a02, l'art. 72 de l'AI Act entre à la 4e place. Pour e01, l'art. 80 du RGPD sort : il n'était parmi les 20 candidats que parce que d'autres, plus proches, manquaient. Aucun article attendu n'est concerné.
+- **Les deux changements viennent de vrais candidats que l'ancien index oubliait.** Pour a02, l'art. 72 de l'AI Act entre à la 4e place : il est 6e par ressemblance, avant la limite de 2 par article. Pour e01, l'art. 80 du RGPD sort : il est 21e, et n'était parmi les 20 candidats que parce qu'un passage plus proche manquait. Aucun article attendu n'est concerné.
 - **Temps** (146 vecteurs de question, 3 essais en alternance, sur secteur) : 4,3 à 4,9 ms par question, contre 5,2 à 5,3 ms avant. La première question prend environ 70 ms de plus, le temps de lire les vecteurs une fois. C'est négligeable : une question distante demande environ 30 s.
 
 **Limites :**
 - Au second lancement, les scores du reranker venaient du cache. Trois questions recalculées sans cache (q22, a05, e01) redonnent les mêmes passages.
 - **En usage réel, le mode distant garde une part de hasard** : le modèle peut proposer d'autres termes de reformulation d'une fois à l'autre. Ici, ils étaient fixés.
-- Le calcul compare tous les passages. Il convient à quelques milliers de passages ; un corpus beaucoup plus grand demanderait de refaire cette mesure.
+- Le calcul compare tous les passages. Son temps augmente avec leur nombre : un corpus beaucoup plus grand demanderait de refaire cette mesure.
