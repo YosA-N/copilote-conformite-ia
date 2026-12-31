@@ -426,14 +426,14 @@ summary:focus-visible {
   line-height: 1.18;
   letter-spacing: -0.015em;
   margin: 0 0 0.65rem;
-  max-width: 24ch;
+  max-width: 34ch;
 }
 
 .lead-copy {
   font-size: 0.98rem;
   color: var(--ink-soft);
-  margin: 0 0 1.35rem;
-  max-width: 54ch;
+  margin: 0 0 1.1rem;
+  max-width: 68ch;
 }
 
 .field-label {
@@ -446,7 +446,7 @@ summary:focus-visible {
 
 .editorial-textarea {
   width: 100%;
-  min-height: 126px;
+  min-height: 104px;
   padding: 0.95rem 1.05rem;
   border: 1.5px solid var(--rule-strong);
   border-top: 2px solid var(--ink);

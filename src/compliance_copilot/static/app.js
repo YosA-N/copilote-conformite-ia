@@ -261,7 +261,7 @@
     els.modeLocal.textContent = data.local_label;
     els.homeWaitHint.textContent = data.usual_wait;
     els.homePrivacy.textContent = data.notice;
-    els.homeReliability.textContent = data.reliability;
+    els.homeReliability.textContent = data.caution;
     els.waitPrivacy.textContent = data.notice;
     els.waitUsual.textContent = data.usual_wait;
     els.homeChunkCount.textContent = data.chunk_count

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import dataclasses
 import importlib.util
+import socket
 import sys
 from pathlib import Path
 
@@ -158,6 +159,16 @@ def test_launcher_says_that_the_port_is_taken_instead_of_opening_another_page(mo
     assert "Le port 8000 est déjà utilisé" in shown.err and "--port 8001" in shown.err and "Ctrl+C pour arrêter la page" not in shown.out
 
 
+def test_a_port_is_taken_only_while_another_program_listens():
+    launcher = load_launcher()
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as other:
+        other.bind(("127.0.0.1", 0))
+        other.listen()
+        port = other.getsockname()[1]
+        assert not launcher.port_is_free("127.0.0.1", port)
+    assert launcher.port_is_free("127.0.0.1", port)
+
+
 def test_launcher_blames_the_missing_library_only_when_it_is_missing(monkeypatch, capsys):
     launcher = load_launcher()
     monkeypatch.setitem(sys.modules, "uvicorn", None)  # import uvicorn → ModuleNotFoundError
@@ -184,13 +195,14 @@ def test_wait_steps_describe_what_each_mode_really_does():
     assert [step["title"] for step in without_reranker][0] == "Recherche dans les textes"
 
 
-@pytest.mark.parametrize(("mode", "caution"), [("local", "Ce petit modèle se trompe souvent"), ("remote", "13 réponses sur 28 étaient justes et 1 dangereuse")])
+@pytest.mark.parametrize(("mode", "caution"), [("local", "6 réponses sur 28 étaient justes et 6 dangereuses"), ("remote", "13 réponses sur 28 étaient justes et 1 dangereuse")])
 def test_every_answer_says_how_far_it_can_be_trusted(client, mode, caution):
     data = client.post("/api/ask", json={"question": "Une question ?", "mode": mode}).json()
     assert caution in data["caution"]
     page = client.get("/").text
     assert 'id="result-caution"' in page and 'id="home-reliability"' in page
-    assert client.get(f"/api/status?mode={mode}").json()["steps"]
+    status = client.get(f"/api/status?mode={mode}").json()
+    assert status["caution"] == data["caution"] and status["steps"]
 
 
 # ---------------------------------------------------------------- status & readiness, details

@@ -34,10 +34,13 @@ RELIABILITY_NOTE = (
     "Pas sans vérifier l'article. À notre dernier examen relu (28 questions, posées 3 fois), le mode en ligne donnait "
     "en moyenne 13 réponses justes et 1 dangereuse ; le mode sur cet ordinateur, 6 justes et 6 dangereuses."
 )
-REMOTE_CAUTION = (  # same exam as RELIABILITY_NOTE; shown with every answer
+REMOTE_CAUTION = (  # same exam as RELIABILITY_NOTE, one mode only: shown under the question and with every answer
     "À notre dernier examen relu, 13 réponses sur 28 étaient justes et 1 dangereuse, en moyenne : lisez l'article avant d'agir."
 )
-LOCAL_CAUTION = "Ce petit modèle se trompe souvent : ne vous servez pas de cette réponse pour décider."
+LOCAL_CAUTION = (
+    "À notre dernier examen relu, 6 réponses sur 28 étaient justes et 6 dangereuses, en moyenne : ne vous servez pas de ce mode "
+    "pour décider."
+)
 LOCAL_NOTICE = "Rien ne sort de votre ordinateur. Ce petit modèle se trompe souvent : ne vous en servez pas pour décider."
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
@@ -278,6 +281,7 @@ def create_app() -> FastAPI:
             "usual_wait": "Comptez environ 45 secondes" if settings.remote else "Comptez environ 40 secondes, parfois plus d'une minute",
             "steps": wait_steps(settings),
             "reliability": RELIABILITY_NOTE,
+            "caution": REMOTE_CAUTION if settings.remote else LOCAL_CAUTION,
             "disclaimer": DISCLAIMER,
             "examples": list(web.EXAMPLES),
             "max_question_chars": web.MAX_QUESTION_CHARS,

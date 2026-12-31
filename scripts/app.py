@@ -10,6 +10,7 @@ The server listens only on this computer (127.0.0.1 by default) and refuses any 
 from __future__ import annotations
 
 import argparse
+import os
 import socket
 import sys
 import threading
@@ -20,8 +21,12 @@ WEB_LIBRARIES = {"uvicorn", "fastapi", "starlette", "pydantic", "anyio"}
 
 
 def port_is_free(host: str, port: int) -> bool:
+    """False when another program listens there. Like uvicorn, SO_REUSEADDR is set outside Windows: without it, Linux keeps the
+    port of a page closed a few seconds ago; on Windows the same option would share the port with the other program."""
     family = socket.AF_INET6 if ":" in host else socket.AF_INET
     with socket.socket(family, socket.SOCK_STREAM) as probe:
+        if os.name != "nt":
+            probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         try:
             probe.bind((host, port))
         except OSError:
