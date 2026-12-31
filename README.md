@@ -12,9 +12,9 @@ Une petite structure doit appliquer deux règlements européens, souvent sans ju
 
 Ici, le modèle doit d'abord recopier les phrases de la loi qu'il utilise. Le code vérifie ensuite que chaque phrase existe **mot pour mot** dans le texte officiel. Si aucune n'est retrouvée, la réponse n'est pas affichée.
 
-![Page web du copilote : la réponse à gauche, les phrases exactes de l'article 50 de l'AI Act surlignées à droite, et une alerte sur un point à vérifier](docs/images/page-web.jpg)
+![Page web du copilote : réponse sur la feuille de gauche, extraits exacts du RGPD sur la feuille flottante de droite, onglets d'articles et alerte](docs/images/page-web.jpg)
 
-*La page web du copilote, visible de votre ordinateur seulement. La réponse affichée est une vraie réponse du mode distant, enregistrée le 26/12/2026.*
+*La page web locale du copilote (FastAPI + HTML/CSS/JS), visible de votre ordinateur seulement. La réponse affichée est une vraie réponse du mode distant (`q16`, enregistrée le 26/12/2026).*
 
 ## Comment ça marche
 
@@ -88,7 +88,7 @@ Ou ouvrez la page web :
 
 ```powershell
 .venv\Scripts\python -m pip install -e .[web]
-.venv\Scripts\python -m streamlit run scripts\app.py
+.venv\Scripts\python scripts\app.py
 ```
 
 Comptez environ 40 secondes par réponse en mode local. Le [mode distant](docs/mode_distant.md) demande une clé gratuite et envoie votre question à Groq : n'y mettez aucune donnée personnelle.

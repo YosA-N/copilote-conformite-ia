@@ -1,4 +1,4 @@
-"""What the web page shows, as plain functions: scripts/app.py calls them, the tests check them without Streamlit.
+"""What the web page shows, as plain functions: compliance_copilot.server calls them, tests check them without FastAPI.
 
 Everything that comes from a question, a model or a passage is escaped here before it becomes HTML, and no link or image
 written by a model is ever rendered: the only links of the page point to EUR-Lex and to the official pages of ALLOWED_HOSTS.
@@ -12,7 +12,7 @@ from urllib.parse import urlsplit
 
 from compliance_copilot.adequacy import ADEQUACY_DECISIONS_URL
 from compliance_copilot.llm import LOCAL_MODE
-from compliance_copilot.rag import MIN_QUOTE_WORDS, Extract, RagAnswer, found_word_for_word
+from compliance_copilot.rag import DISCLAIMER, MIN_QUOTE_WORDS, Extract, RagAnswer, found_word_for_word
 
 # Three questions known since session 1 (eval/questions_v0.jsonl): no question of an exam is shown here.
 EXAMPLES = (
@@ -97,7 +97,10 @@ def _inline(text: str, sources: set[int]) -> str:
         numbers = [int(number) for number in match.group(1).split(",")]
         if not all(number in sources for number in numbers):
             return match.group(0)
-        return "\u00a0" + "".join(f'<a class="cc-ref" href="#source-{number}" title="Voir la source {number}">{number}</a>' for number in numbers)
+        return "\u00a0" + "".join(
+            f'<a class="cc-ref" href="#source-{number}" data-source="{number}" title="Voir la source {number}">{number}</a>'
+            for number in numbers
+        )
 
     return CITED.sub(reference, BOLD.sub(r"<strong>\1</strong>", escape(text)))
 
@@ -154,6 +157,15 @@ def place(metadata: dict) -> str:
     kind = "article" if metadata["unit_type"] == "article" else "annexe"
     part = f", {metadata['part']}" if metadata.get("part") else ""
     return f"{metadata['regulation']}, {kind} {metadata['number']}{part}"
+
+
+def short_place(metadata: dict) -> str:
+    """'Art. 13 §2' or 'Ann. III': compact label for source navigation tabs."""
+    prefix = "Art." if metadata["unit_type"] == "article" else "Ann."
+    part = metadata.get("part") or ""
+    match = re.search(r"paragraphe\s+(\d+)", part)
+    suffix = f" §{match.group(1)}" if match else ""
+    return f"{prefix} {metadata['number']}{suffix}"
 
 
 def extract_html(text: str) -> str:
@@ -301,7 +313,7 @@ def message_html(title: str, message: str) -> str:
 def page_message(message: object) -> str:
     """A message of the core, with the options of the command line replaced by what to do on the page."""
     text = str(message)
-    here = f"en choisissant « {LOCAL_LABEL} » à gauche"
+    here = f"en choisissant « {LOCAL_LABEL} » en haut de la page"
     for command in (f"avec {LOCAL_MODE}", "avec --backend ollama"):
         text = text.replace(command, here)
     return text.replace("avec --model (ou LLM_MODEL)", "avec LLM_API_MODEL dans le fichier .env")
@@ -321,3 +333,88 @@ def error_title(message: str) -> str:
         if sign in message:
             return title
     return "Le copilote n'a pas pu répondre"
+
+
+# ---------------------------------------------------------------- structured JSON payload for the web UI
+
+
+def _extract_item(text: str) -> dict:
+    """One verified extract as plain data (rendered as text in the browser, never raw HTML)."""
+    words = text.split()
+    folded = len(words) > LONG_EXTRACT_WORDS
+    return {
+        "text": text,
+        "preview": " ".join(words[:EXTRACT_PREVIEW_WORDS]) if folded else text,
+        "word_count": len(words),
+        "folded": folded,
+    }
+
+
+def answer_payload(answer: RagAnswer, signature_text: str) -> dict:
+    """Safe, JSON-serializable view of a RagAnswer for the local web page.
+
+    Plain fields are rendered with textContent in the browser; only answer_html and note.html contain HTML, built by
+    answer_html() and linked() where every model/user character is escaped and only ALLOWED_HOSTS links are emitted.
+    """
+    nothing = no_answer(answer)
+    extracts = shown_extracts(answer)
+    cited_sources: list[dict] = []
+    other_sources: list[dict] = []
+    regulations: list[str] = []
+
+    for source in answer.sources:
+        metadata = answer.passages[source.number - 1].metadata
+        safe_url = source.url if official_link(source.url) else ""
+        kind = "l'article" if metadata["unit_type"] == "article" else "l'annexe"
+        entry = {
+            "number": source.number,
+            "regulation": metadata["regulation"],
+            "place": place(metadata),
+            "short_label": short_place(metadata),
+            "title": metadata["title"],
+            "url": safe_url,
+            "link_label": f"Lire {kind} sur EUR-Lex",
+            "version_date": french_date(source.version_date),
+        }
+        if source.cited and not nothing:
+            entry["extracts"] = [_extract_item(ex.text) for ex in extracts if ex.passage == source.number]
+            cited_sources.append(entry)
+            if metadata["regulation"] not in regulations:
+                regulations.append(metadata["regulation"])
+        else:
+            other_sources.append(entry)
+
+    passages = [
+        {
+            "number": number,
+            "place": place(passage.metadata),
+            "title": passage.metadata["title"],
+            "paragraphs": [line for line in passage.text.split("\n\n", 1)[-1].splitlines() if line.strip()],
+        }
+        for number, passage in enumerate(answer.passages, start=1)
+    ]
+
+    return {
+        "kind": "answer",
+        "question": answer.question,
+        "refusal": (
+            {"title": nothing.title, "explanation": nothing.explanation, "abstained": answer.abstained}
+            if nothing else None
+        ),
+        "answer_html": "" if nothing else answer_html(answer),
+        "sources": cited_sources,
+        "others": other_sources,
+        "passages": passages,
+        "warnings": list(answer.warnings),
+        "notes": [{"html": linked(note)} for note in answer.notes],
+        "stats": {
+            "cited_count": len(cited_sources),
+            "extract_count": sum(len(s["extracts"]) for s in cited_sources),
+            "warning_count": len(answer.warnings),
+            "other_count": len(other_sources),
+            "regulations": regulations,
+        },
+        "disclaimer": DISCLAIMER,
+        "signature": signature_text,
+        "times": times_text(answer),
+    }

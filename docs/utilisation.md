@@ -97,17 +97,17 @@ Comptez environ 40 secondes par question (jusqu'à 1 min 45 pour les longues lis
 ## Page web (sur votre ordinateur seulement)
 
 ```powershell
-.venv\Scripts\python -m pip install -e .[web]              # une seule fois : ajoute Streamlit
-.venv\Scripts\python -m streamlit run scripts\app.py       # ouvre la page : http://localhost:8501
+.venv\Scripts\python -m pip install -e .[web]   # une seule fois : ajoute FastAPI et uvicorn
+.venv\Scripts\python scripts\app.py             # ouvre la page : http://127.0.0.1:8000
 ```
 
-Lancez la seconde commande **depuis la racine du projet** : c'est là que se trouvent les réglages de la page (`.streamlit\config.toml`). Pour arrêter la page, appuyez sur Ctrl+C dans le terminal.
+Ajoutez `--no-browser` si vous ne voulez pas ouvrir le navigateur automatiquement. Pour arrêter la page, appuyez sur Ctrl+C dans le terminal.
 
-La page pose la question au même cœur que `ask.py`, avec les mêmes contrôles : elle n'ajoute aucune règle. Elle montre la réponse, **les phrases exactes de la loi en marge**, un lien EUR-Lex par article, les alertes et l'avertissement juridique.
+La page pose la question au même cœur que `ask.py`, avec les mêmes contrôles : elle n'ajoute aucune règle. Elle affiche la réponse sur la feuille principale, **les phrases exactes de la loi dans un volet flottant à droite** (avec aperçu au survol des citations et onglets par article), un lien EUR-Lex par article, les alertes, les notes officielles et l'avertissement juridique.
 
-- **Deux modes, au choix dans la page.** « En ligne, chez Groq » est choisi au départ, car il a donné de meilleures réponses à l'examen 2 : la question part alors sur Internet (voir [Mode distant](mode_distant.md)). « Sur cet ordinateur » est une démo hors ligne, aux réponses peu fiables. Ce choix ne change pas `.env`.
-- **Visible de votre ordinateur seulement** : la page n'écoute que l'adresse `localhost`. Si on la lance avec une adresse ouverte au réseau, elle s'arrête.
-- **Rien n'est gardé** : aucune question n'est enregistrée, et les statistiques d'usage de Streamlit sont désactivées.
+- **Deux modes, au choix en haut de la page.** « En ligne, chez Groq » est choisi au départ, car il a donné de meilleures réponses à l'examen 2 : la question part alors sur Internet (voir [Mode distant](mode_distant.md)). « Sur cet ordinateur » est une démo hors ligne, aux réponses peu fiables. Ce choix ne change pas `.env`.
+- **Visible de votre ordinateur seulement** : le serveur n'écoute que `127.0.0.1` (`localhost`), refuse tout lancement sur une adresse ouverte au réseau, bloque les requêtes venant d'autres sites (`Host` / `Origin` / `Sec-Fetch-Site`) et applique une politique `Content-Security-Policy` locale (`default-src 'self'`).
+- **Rien n'est gardé** : aucune question n'est enregistrée, aucune requête externe (police ou statistique) n'est faite par la page, et les réponses de l'API ne sont pas mises en cache (`Cache-Control: no-store`).
 - **La clé de l'API reste dans `.env`** : la page dit seulement si elle est présente.
 - Chaque question est indépendante : la page ne se souvient pas de la question précédente.
 

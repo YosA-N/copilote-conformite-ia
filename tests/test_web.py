@@ -1,5 +1,5 @@
 """Offline tests for what the web page shows (compliance_copilot.web): real wordings, nothing unsafe, nothing hidden.
-Streamlit is not needed here; the page itself is tested in test_app.py."""
+FastAPI is not needed here; the server itself is tested in test_app.py."""
 
 import pytest
 
@@ -159,7 +159,7 @@ def test_dates_are_written_in_french():
 def test_messages_of_the_core_say_what_to_do_on_the_page_not_on_the_command_line():
     for message in (refusal_message(["une adresse e-mail"], "Groq"), f"Clé absente : ajoutez X, ou revenez au mode local avec {LOCAL_MODE}."):
         shown = web.page_message(message)
-        assert "--backend" not in shown and "« Sur cet ordinateur » à gauche" in shown
+        assert "--backend" not in shown and "« Sur cet ordinateur » en haut de la page" in shown
 
 
 @pytest.mark.parametrize(("message", "title"), [
@@ -180,3 +180,46 @@ def test_the_example_questions_are_known_ones():
 
     known = {question.question for question in load_questions(EVAL_DIR / "questions_v0.jsonl")}
     assert len(web.EXAMPLES) == 3 and set(web.EXAMPLES) <= known
+
+
+# ---------------------------------------------------------------- structured JSON payload
+
+
+def test_answer_payload_sanitizes_html_and_filters_unofficial_urls():
+    attack = '<script>alert(1)</script> [clic](https://evil.example)'
+    bad_passage = passage("33", "Notification", url="https://evil.example/fake")
+    answer = rag_answer(
+        f"Oui {attack} [1].",
+        question=attack,
+        passages=[bad_passage, passage("34", "Communication", "paragraphe 1")],
+        sources=build_sources([bad_passage, passage("34", "Communication", "paragraphe 1")], [1]),
+        warnings=[attack],
+        notes=[f"{ADEQUACY_NOTE} https://evil.example/phish"],
+    )
+    payload = web.answer_payload(answer, "Signature test.")
+    assert "<script" not in payload["answer_html"].lower()
+    assert 'href="https://evil' not in payload["answer_html"].lower()
+    assert payload["sources"][0]["url"] == ""  # non-official URL dropped
+    assert payload["others"][0]["url"].startswith("https://eur-lex.europa.eu/")
+    assert 'href="https://commission.europa.eu/' in payload["notes"][0]["html"]
+    assert 'href="https://evil.example' not in payload["notes"][0]["html"]
+    assert payload["stats"]["cited_count"] == 1 and payload["stats"]["extract_count"] == 1
+
+
+def test_answer_payload_folds_long_extracts_and_handles_refusals():
+    long_extract = " ".join(f"mot{i}" for i in range(95))
+    answer = rag_answer("Oui [1].", extracts=[Extract(1, long_extract, True, 1)])
+    payload = web.answer_payload(answer, "Sig.")
+    item = payload["sources"][0]["extracts"][0]
+    assert item["folded"] is True and item["word_count"] == 95 and item["text"] == long_extract
+    assert len(item["preview"].split()) == web.EXTRACT_PREVIEW_WORDS
+
+    refused = web.answer_payload(rag_answer(REFUSAL, cited=(), refused=True), "Sig.")
+    assert refused["refusal"]["title"] == "Les textes trouvés ne permettent pas de répondre"
+    assert refused["sources"] == [] and refused["answer_html"] == "" and len(refused["others"]) == 2
+
+
+def test_short_place_formats_articles_paragraphs_and_annexes():
+    assert web.short_place({"unit_type": "article", "number": "45", "part": "paragraphe 1"}) == "Art. 45 §1"
+    assert web.short_place({"unit_type": "article", "number": "44", "part": None}) == "Art. 44"
+    assert web.short_place({"unit_type": "annex", "number": "III", "part": None}) == "Ann. III"

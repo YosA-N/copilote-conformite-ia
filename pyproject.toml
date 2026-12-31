@@ -23,11 +23,16 @@ rerank = [
 # Optional web page, for this computer only (scripts/app.py):
 #   .venv\Scripts\python -m pip install -e .[web]
 web = [
-    "streamlit==1.69.0",
+    "fastapi==0.170.8",
+    "uvicorn==0.54.0",
+    "httpx==0.28.1",
 ]
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+compliance_copilot = ["static/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

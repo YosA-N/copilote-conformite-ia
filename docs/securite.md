@@ -13,7 +13,7 @@ Revue faite par Claude Code, sans expert humain. Elle porte sur la clé, l'injec
 | Prompt sans secret | Les règles restent dans le message système, et la clé n'est jamais dans le prompt |
 | Pas d'exécution de code | Ni `eval`, ni `pickle`, ni commande construite avec du texte ; le modèle n'a accès à aucun outil |
 | CI sans droits | Lecture seule, aucun secret, actions fixées par leur empreinte (`tests/test_repository.py`) |
-| Page web fermée aux autres sites | Avec un vrai serveur : la page n'écoute que `localhost`, et refuse une connexion venue d'un autre site ou d'un autre nom d'hôte. Une autre page servie par `localhost` sur le même ordinateur, elle, est acceptée |
+| Page web fermée aux autres sites | Serveur FastAPI local : n'accepte que `127.0.0.1` / `localhost` au lancement (`ensure_local_bind`), refuse les en-têtes `Host` et `Origin` / `Sec-Fetch-Site` externes, applique une CSP `default-src 'self'` et `Cache-Control: no-store` (`tests/test_app.py`) |
 | Texte du modèle affiché sans danger | Une balise HTML dans une réponse ou une question est affichée comme du texte (`tests/test_web.py`, `tests/test_app.py`) |
 | Reranker fixé | Version exacte du modèle indiquée dans `rerank.py`, sans code distant |
 
@@ -40,7 +40,6 @@ Les défauts 1 à 6 sont dans `src/`. Les corriger tout de suite changerait le c
 | `chromadb` 1.5.9 | 4 failles du **serveur** Chroma (CVE-2026-45829, 45830, 45831, 45833) | Chroma est utilisé dans le programme, sans serveur. Pas de version corrigée |
 | `orjson` 3.13.0 | 4 failles de lecture et d'écriture JSON | Installée par `chromadb`, qui ne l'utilise que pour son serveur et son client réseau |
 | `transformers` 5.23.0 (option `rerank`) | Commande `serve` (CVE-2026-145808) | Commande jamais lancée. À passer en 5.25.0 après l'examen 3, puis à remesurer |
-| `pillow` 13.0.0 (option `web`) | Calcul sur une image piégée (CVE-2026-137940) | La page ne lit aucune image. Pas de version corrigée |
 
 Limite : seules les dépendances directes ont une version fixée. Celles qu'elles installent à leur tour peuvent changer d'une installation à l'autre.
 
