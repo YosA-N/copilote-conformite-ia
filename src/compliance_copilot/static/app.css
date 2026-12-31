@@ -118,12 +118,16 @@ summary:focus-visible {
   color: var(--ink);
 }
 
-.brand-emblem {
-  width: 10px;
-  height: 28px;
-  border-radius: 3px;
-  background: linear-gradient(180deg, var(--cobalt) 0%, #0f2f85 100%);
+.brand-logo {
+  width: 34px;
+  height: 34px;
   flex-shrink: 0;
+  display: block;
+  transition: transform 0.22s var(--ease-spring);
+}
+
+.brand-link:hover .brand-logo {
+  transform: translateY(-1px) scale(1.04);
 }
 
 .brand-text {

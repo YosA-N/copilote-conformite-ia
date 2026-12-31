@@ -90,6 +90,10 @@ def test_home_page_and_static_assets_carry_strict_security_headers(client):
 
     assert client.get("/static/app.css").status_code == 200
     assert client.get("/static/app.js").status_code == 200
+    logo = client.get("/static/logo.svg")
+    favicon = client.get("/static/favicon.svg")
+    assert logo.status_code == 200 and "image/svg+xml" in logo.headers["content-type"]
+    assert favicon.status_code == 200 and "image/svg+xml" in favicon.headers["content-type"]
     assert client.get("/docs").status_code == 404  # Swagger UI disabled
     assert client.get("/openapi.json").status_code == 404
 
