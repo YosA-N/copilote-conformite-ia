@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import dataclasses
 import importlib.util
+import sys
 from pathlib import Path
 
 import pytest
@@ -137,14 +138,62 @@ def test_launcher_refuses_network_visible_bind_addresses(bad_bind, capsys):
     with pytest.raises(ValueError, match="refusée par sécurité"):
         server.ensure_local_bind(bad_bind)
 
-    spec = importlib.util.spec_from_file_location("app_launcher", ROOT / "scripts" / "app.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    assert module.main(["--host", bad_bind, "--no-browser"]) == 2
+    assert load_launcher().main(["--host", bad_bind, "--no-browser"]) == 2
     assert "Page arrêtée par sécurité" in capsys.readouterr().err
 
 
+def load_launcher():
+    spec = importlib.util.spec_from_file_location("app_launcher", ROOT / "scripts" / "app.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_launcher_says_that_the_port_is_taken_instead_of_opening_another_page(monkeypatch, capsys):
+    launcher = load_launcher()
+    monkeypatch.setattr(launcher, "port_is_free", lambda host, port: False)
+    monkeypatch.setattr(launcher.webbrowser, "open", lambda url: pytest.fail("no browser when the page does not start"))
+    assert launcher.main(["--port", "8000"]) == 3
+    shown = capsys.readouterr()
+    assert "Le port 8000 est déjà utilisé" in shown.err and "--port 8001" in shown.err and "Ctrl+C pour arrêter la page" not in shown.out
+
+
+def test_launcher_blames_the_missing_library_only_when_it_is_missing(monkeypatch, capsys):
+    launcher = load_launcher()
+    monkeypatch.setitem(sys.modules, "uvicorn", None)  # import uvicorn → ModuleNotFoundError
+    assert launcher.main(["--no-browser"]) == 1
+    assert "(uvicorn)" in capsys.readouterr().err
+    monkeypatch.undo()
+    monkeypatch.setitem(sys.modules, "compliance_copilot.server", None)
+    with pytest.raises(ModuleNotFoundError, match="compliance_copilot"):
+        launcher.main(["--no-browser"])
+
+
 # ---------------------------------------------------------------- status & readiness
+
+
+def test_wait_steps_describe_what_each_mode_really_does():
+    auto = dataclasses.replace(SETTINGS, search_rerank_mode="auto", search_rewrite_mode="auto")
+    local = server.wait_steps(dataclasses.replace(auto, llm_backend="ollama"))
+    remote = server.wait_steps(dataclasses.replace(auto, llm_backend="openai"))
+    assert [step["title"] for step in local] == ["Recherche dans les textes", "Recopie des phrases exactes, puis rédaction", "Contrôle de la réponse"]
+    assert [step["title"] for step in remote][:2] == ["Repérage des termes juridiques", "Recherche et classement des textes"] and len(remote) == 4
+    assert all("Groq" not in step["usual"] for step in local)  # nothing leaves the computer in local mode
+    assert ["Groq" in step["usual"] for step in remote] == [True, False, True, True]  # the search is always local
+    without_reranker = server.wait_steps(dataclasses.replace(SETTINGS, llm_backend="openai"))
+    assert [step["title"] for step in without_reranker][0] == "Recherche dans les textes"
+
+
+@pytest.mark.parametrize(("mode", "caution"), [("local", "Ce petit modèle se trompe souvent"), ("remote", "13 réponses sur 28 étaient justes et 1 dangereuse")])
+def test_every_answer_says_how_far_it_can_be_trusted(client, mode, caution):
+    data = client.post("/api/ask", json={"question": "Une question ?", "mode": mode}).json()
+    assert caution in data["caution"]
+    page = client.get("/").text
+    assert 'id="result-caution"' in page and 'id="home-reliability"' in page
+    assert client.get(f"/api/status?mode={mode}").json()["steps"]
+
+
+# ---------------------------------------------------------------- status & readiness, details
 
 
 def test_status_defaults_to_remote_with_warnings_examples_and_readiness(client):

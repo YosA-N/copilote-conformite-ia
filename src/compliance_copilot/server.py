@@ -22,6 +22,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from compliance_copilot import config, copilot, health, index, web
+from compliance_copilot.llm import provider_name
 from compliance_copilot.privacy import PersonalDataError
 from compliance_copilot.rag import DISCLAIMER
 from compliance_copilot.rerank import resolve_search
@@ -33,6 +34,10 @@ RELIABILITY_NOTE = (
     "Pas sans vérifier l'article. À notre dernier examen relu (28 questions, posées 3 fois), le mode en ligne donnait "
     "en moyenne 13 réponses justes et 1 dangereuse ; le mode sur cet ordinateur, 6 justes et 6 dangereuses."
 )
+REMOTE_CAUTION = (  # same exam as RELIABILITY_NOTE; shown with every answer
+    "À notre dernier examen relu, 13 réponses sur 28 étaient justes et 1 dangereuse, en moyenne : lisez l'article avant d'agir."
+)
+LOCAL_CAUTION = "Ce petit modèle se trompe souvent : ne vous servez pas de cette réponse pour décider."
 LOCAL_NOTICE = "Rien ne sort de votre ordinateur. Ce petit modèle se trompe souvent : ne vous en servez pas pour décider."
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
@@ -157,6 +162,35 @@ def _status_items(settings: config.Settings, notice: str, ollama_ok: bool) -> li
     return items
 
 
+def wait_steps(settings: config.Settings) -> list[dict]:
+    """What the copilot really does with these settings, with the usual time of each step (measured on the author's computer:
+    eval/runs/answers_v9a_remote.jsonl for the remote mode, eval/answers_v8_local*.md for the local one)."""
+    provider = provider_name(settings.llm_api_base_url)
+    online = f"chez {provider}" if settings.remote else "sur cet ordinateur"
+    steps = []
+    if settings.search_rewrite:
+        steps.append({"title": "Repérage des termes juridiques", "usual": f"environ 1 s, {online}", "seconds": 1,
+                      "detail": "Le modèle propose des mots du RGPD et de l'AI Act proches de votre question."})
+    if settings.search_rerank:
+        steps.append({"title": "Recherche et classement des textes", "usual": "30 à 40 s, sur cet ordinateur", "seconds": 35,
+                      "detail": "Votre question est comparée à tous les passages, puis les 20 plus proches sont classés."})
+    else:
+        steps.append({"title": "Recherche dans les textes", "usual": "environ 3 s, sur cet ordinateur", "seconds": 3,
+                      "detail": "Votre question est comparée à tous les passages."})
+    steps.append({"title": "Recopie des phrases exactes, puis rédaction",
+                  "usual": f"environ 2 s, {online}" if settings.remote else "30 s à 1 min 30, sur cet ordinateur",
+                  "seconds": 2 if settings.remote else 35,
+                  "detail": "Le modèle recopie d'abord les phrases utiles de la loi, puis rédige à partir d'elles."})
+    judged = settings.answer_judge != "off"
+    steps.append({"title": "Contrôle de la réponse",
+                  "usual": ("environ 1 s, " if settings.remote or not judged else "environ 5 s, ") + "sur cet ordinateur"
+                  + (f" et {online}" if settings.remote and judged else ""),
+                  "seconds": 1 if settings.remote or not judged else 5,
+                  "detail": "Le code cherche chaque phrase recopiée dans le texte officiel"
+                  + (" ; le modèle dit si elle répond à la question." if judged else ".")})
+    return steps
+
+
 def create_app() -> FastAPI:
     """Build the local-only FastAPI application."""
     app = FastAPI(title="Copilote de conformité", docs_url=None, redoc_url=None, openapi_url=None)
@@ -242,6 +276,7 @@ def create_app() -> FastAPI:
             "remote": settings.remote,
             "notice": web.page_message(copilot.remote_notice(settings)) if settings.remote else LOCAL_NOTICE,
             "usual_wait": "Comptez environ 45 secondes" if settings.remote else "Comptez environ 40 secondes, parfois plus d'une minute",
+            "steps": wait_steps(settings),
             "reliability": RELIABILITY_NOTE,
             "disclaimer": DISCLAIMER,
             "examples": list(web.EXAMPLES),
@@ -284,7 +319,7 @@ def create_app() -> FastAPI:
         def _run() -> dict:
             try:
                 answer = cache.get_copilot(settings).ask(question)
-                return web.answer_payload(answer, copilot.signature(settings))
+                return web.answer_payload(answer, copilot.signature(settings), REMOTE_CAUTION if settings.remote else LOCAL_CAUTION)
             except PersonalDataError as refusal:
                 return {
                     "kind": "personal_data_refusal",

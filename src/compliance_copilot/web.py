@@ -160,12 +160,19 @@ def place(metadata: dict) -> str:
 
 
 def short_place(metadata: dict) -> str:
-    """'Art. 13 §2' or 'Ann. III': compact label for source navigation tabs."""
+    """'Art. 13 §2', 'Art. 5 §1 bis', 'Art. 3 déf. 34' or 'Ann. III point 4': compact label for source navigation tabs."""
     prefix = "Art." if metadata["unit_type"] == "article" else "Ann."
-    part = metadata.get("part") or ""
-    match = re.search(r"paragraphe\s+(\d+)", part)
-    suffix = f" §{match.group(1)}" if match else ""
-    return f"{prefix} {metadata['number']}{suffix}"
+    part = (metadata.get("part") or "").split(",")[0]  # 'paragraphe 2, points a) à i)' → 'paragraphe 2'
+    part = part.replace("paragraphe ", "§").replace("définition ", "déf. ")
+    return f"{prefix} {metadata['number']} {part}".rstrip()
+
+
+def cited_label(places: list[dict]) -> str:
+    """'2 articles et 1 annexe': two paragraphs of the same article count once."""
+    units = {(metadata["regulation"], metadata["unit_type"], metadata["number"]) for metadata in places}
+    articles = sum(1 for _, unit_type, _ in units if unit_type == "article")
+    counts = [(articles, "article"), (len(units) - articles, "annexe")]
+    return " et ".join(f"{count} {name}{'s' if count > 1 else ''}" for count, name in counts if count) or "Aucun article cité"
 
 
 def extract_html(text: str) -> str:
@@ -350,9 +357,10 @@ def _extract_item(text: str) -> dict:
     }
 
 
-def answer_payload(answer: RagAnswer, signature_text: str) -> dict:
+def answer_payload(answer: RagAnswer, signature_text: str, caution: str = "") -> dict:
     """Safe, JSON-serializable view of a RagAnswer for the local web page.
 
+    caution says how far the mode can be trusted; it is shown with every answer.
     Plain fields are rendered with textContent in the browser; only answer_html and note.html contain HTML, built by
     answer_html() and linked() where every model/user character is escaped and only ALLOWED_HOSTS links are emitted.
     """
@@ -409,11 +417,13 @@ def answer_payload(answer: RagAnswer, signature_text: str) -> dict:
         "notes": [{"html": linked(note)} for note in answer.notes],
         "stats": {
             "cited_count": len(cited_sources),
+            "cited_label": cited_label([answer.passages[entry["number"] - 1].metadata for entry in cited_sources]),
             "extract_count": sum(len(s["extracts"]) for s in cited_sources),
             "warning_count": len(answer.warnings),
             "other_count": len(other_sources),
             "regulations": regulations,
         },
+        "caution": caution,
         "disclaimer": DISCLAIMER,
         "signature": signature_text,
         "times": times_text(answer),

@@ -223,3 +223,16 @@ def test_short_place_formats_articles_paragraphs_and_annexes():
     assert web.short_place({"unit_type": "article", "number": "45", "part": "paragraphe 1"}) == "Art. 45 §1"
     assert web.short_place({"unit_type": "article", "number": "44", "part": None}) == "Art. 44"
     assert web.short_place({"unit_type": "annex", "number": "III", "part": None}) == "Ann. III"
+    for part, label in (("paragraphe 1 bis", "Art. 5 §1 bis"), ("paragraphe 2, points a) à i)", "Art. 5 §2"), ("définition 34", "Art. 5 déf. 34")):
+        assert web.short_place({"unit_type": "article", "number": "5", "part": part}) == label
+    assert web.short_place({"unit_type": "annex", "number": "III", "part": "point 4"}) == "Ann. III point 4"
+
+
+def test_two_paragraphs_of_the_same_article_count_as_one_article():
+    def at(number, unit="article", regulation="AI Act"):
+        return {"regulation": regulation, "unit_type": unit, "number": number}
+
+    assert web.cited_label([at("50"), at("50")]) == "1 article"
+    assert web.cited_label([at("5"), at("5", regulation="RGPD")]) == "2 articles"
+    assert web.cited_label([at("6"), at("26"), at("III", "annex")]) == "2 articles et 1 annexe"
+    assert web.cited_label([]) == "Aucun article cité"
