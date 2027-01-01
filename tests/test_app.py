@@ -240,10 +240,10 @@ def test_the_announced_time_is_the_sum_of_the_steps():
     def wait(**changes):
         return server.usual_wait(dataclasses.replace(SETTINGS, **{"llm_backend": "openai", **changes}))
 
-    assert wait(search_rerank_mode="on", search_rewrite_mode="on") == "Comptez environ 40 secondes"
+    assert wait(search_rerank_mode="on", search_rewrite_mode="on") == "Comptez environ 25 secondes, un peu plus la première fois"
     assert wait() == "Comptez environ 10 secondes"  # without the reranker, the remote mode is fast
     assert wait(llm_backend="ollama") == "Comptez environ 45 secondes, parfois bien plus"
-    assert wait(llm_backend="ollama", search_rerank_mode="on") == "Comptez environ 1 min 15, parfois bien plus"
+    assert wait(llm_backend="ollama", search_rerank_mode="on") == "Comptez environ 1 minute, parfois bien plus"
 
 
 def test_the_reliability_figures_are_those_of_the_last_reviewed_exam_of_each_mode():

@@ -53,7 +53,7 @@ class OllamaEmbedder:
     def _post(self, texts: list[str]) -> list[list[float]]:
         if not web_address(self.base_url):
             raise EmbeddingError(f"Adresse d'Ollama refusée : {self.base_url}. Corrigez OLLAMA_BASE_URL dans le fichier .env "
-                                 "(par défaut : http://localhost:11434).")
+                                 "(par défaut : http://127.0.0.1:11434).")
         request = urllib.request.Request(
             f"{self.base_url}/api/embed",
             data=json.dumps(self._request_body(texts)).encode("utf-8"),
