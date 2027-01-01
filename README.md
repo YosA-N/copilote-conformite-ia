@@ -12,9 +12,9 @@ Une petite structure doit appliquer deux règlements européens, souvent sans ju
 
 Ici, le modèle doit d'abord recopier les phrases de la loi qu'il utilise. Le code vérifie ensuite que chaque phrase existe **mot pour mot** dans le texte officiel. Si aucune n'est retrouvée, la réponse n'est pas affichée.
 
-![Page web du copilote : la réponse à gauche, les phrases exactes de l'article 50 de l'AI Act surlignées à droite, et une alerte sur un point à vérifier](docs/images/page-web.jpg)
+![Page web du copilote : réponse sur la feuille de gauche, extraits exacts du RGPD sur la feuille flottante de droite, onglets d'articles et alerte](docs/images/page-web.jpg)
 
-*Aperçu de la page web, encore en relecture ([PR nº 26](https://github.com/YosA-N/copilote-conformite-ia/pull/26)). La réponse affichée est une vraie réponse du mode distant, enregistrée le 26/12/2026. Aujourd'hui, le copilote s'utilise en ligne de commande.*
+*La page web locale du copilote (FastAPI + HTML/CSS/JS), visible de votre ordinateur seulement. La réponse affichée est une vraie réponse du mode distant (`q16`, enregistrée le 26/12/2026).*
 
 ## Comment ça marche
 
@@ -87,6 +87,13 @@ Posez une question :
 .venv\Scripts\python scripts\ask.py "Dois-je désigner un DPO ?"
 ```
 
+Ou ouvrez la page web :
+
+```powershell
+.venv\Scripts\python -m pip install -e .[web]
+.venv\Scripts\python scripts\app.py
+```
+
 Comptez environ 40 secondes par réponse en mode local. Le [mode distant](docs/mode_distant.md) demande une clé gratuite et envoie votre question à Groq : n'y mettez aucune donnée personnelle.
 
 ## Limites principales
@@ -102,7 +109,7 @@ Comptez environ 40 secondes par réponse en mode local. Le [mode distant](docs/m
 |---|---|
 | [docs/rapport_technique.md](docs/rapport_technique.md) | Architecture, choix, idées écartées, évaluation |
 | [docs/resultats.md](docs/resultats.md) | Tous les chiffres et toutes les limites connues |
-| [docs/utilisation.md](docs/utilisation.md) | Installation détaillée, recherche, réglages, mémoire de la carte graphique |
+| [docs/utilisation.md](docs/utilisation.md) | Installation détaillée, page web, recherche, réglages, mémoire de la carte graphique |
 | [docs/mode_distant.md](docs/mode_distant.md) | Activer Groq, données envoyées, quota |
 | [docs/securite.md](docs/securite.md) | Revue de sécurité |
 | [docs/questions_entretien.md](docs/questions_entretien.md) | 20 questions pour comprendre le projet |

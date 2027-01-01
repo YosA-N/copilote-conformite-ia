@@ -137,15 +137,14 @@ def launch(tmp_path, monkeypatch):
     asked = []
     outcomes = {}
 
-    def answer(question, *args, **options):
+    def answer(question):
         asked.append(question)
         if "error" in outcomes:
             raise outcomes["error"]
         return rag_answer()
 
     replaced = {"EVAL_DIR": tmp_path, "RUNS_DIR": tmp_path / "runs", "load_settings": lambda: remote_settings(llm_backend="ollama"),
-                "make_embedder": lambda *args: None, "make_chat_model": lambda *args: None, "answer_question": answer,
-                "ollama_version": lambda url: "0"}
+                "make_copilot": lambda settings: SimpleNamespace(ask=answer), "ollama_version": lambda url: "0"}
     for name, value in replaced.items():
         monkeypatch.setattr(answer_questions, name, value)
 

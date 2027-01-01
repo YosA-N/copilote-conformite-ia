@@ -34,10 +34,12 @@ jobs:
         with:
           python-version: "3.13"
           cache: pip
-          cache-dependency-path: requirements.txt
+          cache-dependency-path: |
+            requirements.txt
+            pyproject.toml
       - name: Scan every tracked file for secrets
         run: python scripts/scan_secrets.py --all
-      - name: Install the dependencies (without the optional reranker)
-        run: python -m pip install -r requirements.txt
+      - name: Install the dependencies (with the optional web page, without the optional reranker)
+        run: python -m pip install -r requirements.txt -e .[web]
       - name: Run the offline tests
         run: python -m pytest -q

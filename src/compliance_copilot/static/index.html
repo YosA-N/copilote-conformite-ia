@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Copilote de conformité — RGPD et AI Act</title>
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Aller au contenu principal</a>
+
+  <!-- Floating glass command dock -->
+  <div class="dock-shell">
+    <header class="floating-dock" aria-label="Navigation et réglages">
+      <div class="dock-brand">
+        <a href="#accueil" class="brand-link" id="brand-home">
+          <img src="/static/logo.svg" class="brand-logo" width="34" height="34" alt="" aria-hidden="true">
+          <span class="brand-text">
+            <strong>Copilote de conformité</strong>
+            <span>RGPD et AI Act, pour les PME et associations</span>
+          </span>
+        </a>
+      </div>
+
+      <div class="dock-controls">
+        <div class="mode-pill" role="group" aria-label="Où la réponse est-elle rédigée ?">
+          <button type="button" id="mode-remote" data-mode="remote" aria-pressed="true">En ligne</button>
+          <button type="button" id="mode-local" data-mode="local" aria-pressed="false">Sur cet ordinateur</button>
+        </div>
+
+        <button type="button" class="status-pill" id="status-toggle" aria-expanded="false" aria-controls="status-popover">
+          <span class="status-dot" id="status-dot" aria-hidden="true"></span>
+          <span id="status-pill-text">État et fiabilité</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Floating readiness & reliability popover -->
+    <section class="status-popover" id="status-popover" hidden aria-label="État sur cet ordinateur et fiabilité">
+      <div class="status-popover-grid">
+        <div>
+          <h2>État sur cet ordinateur</h2>
+          <ul class="readiness-list" id="readiness-list"></ul>
+          <p class="mode-caption" id="mode-caption"></p>
+        </div>
+        <div>
+          <h2>Peut-on s'y fier ?</h2>
+          <p class="reliability-text" id="reliability-text"></p>
+          <label class="toggle-passages-row">
+            <input type="checkbox" id="toggle-passages">
+            <span>Afficher aussi les passages complets donnés au modèle</span>
+          </label>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Global config / error banner (e.g. .env misconfiguration) -->
+  <div class="stage-wrap">
+    <section class="floating-alert-banner" id="global-banner" hidden role="alert" aria-live="assertive">
+      <div class="banner-body">
+        <h2 id="global-banner-title"></h2>
+        <p id="global-banner-message"></p>
+      </div>
+      <div class="banner-actions" id="global-banner-actions"></div>
+    </section>
+  </div>
+
+  <main class="stage-wrap" id="main-content">
+
+    <!-- ======================================================
+         VIEW 1 : ACCUEIL (Two floating paper planes)
+         ====================================================== -->
+    <section class="workspace-view" id="view-home" aria-label="Poser une question">
+      <div class="dual-planes">
+        <article class="sheet-main">
+          <div class="sheet-top">
+            <strong>Votre question</strong>
+            <span class="sheet-tag" id="home-mode-tag">Mode en ligne recommandé</span>
+          </div>
+
+          <h1 class="display-title">Posez votre question avec vos mots.</h1>
+          <p class="lead-copy">
+            La réponse s'affiche sur cette feuille, et les phrases exactes de la loi juste à côté, pour vérifier chaque point.
+          </p>
+
+          <form id="ask-form" class="ask-form" novalidate>
+            <label class="field-label" for="question-input">Décrivez ce que vous voulez faire ou vérifier</label>
+            <textarea
+              id="question-input"
+              class="editorial-textarea"
+              maxlength="600"
+              rows="3"
+              placeholder="Exemple : une personne demande l'accès à ses données, quel délai pour répondre ?"
+            ></textarea>
+
+            <div class="form-footer">
+              <div class="form-actions">
+                <button type="submit" class="btn-primary" id="submit-btn" disabled>Poser la question</button>
+                <span class="wait-hint" id="home-wait-hint"></span>
+              </div>
+              <span class="char-counter" id="char-counter" aria-live="polite">0 / 600</span>
+            </div>
+          </form>
+
+          <p class="privacy-strip" id="home-privacy"></p>
+
+          <div class="home-legal-foot">
+            <strong>Peut-on s'y fier ?</strong>
+            <span id="home-reliability"></span>
+          </div>
+
+          <div class="home-legal-foot">
+            <strong>Information, pas un conseil juridique.</strong>
+            <span>Chaque phrase de la loi est vérifiée mot pour mot dans les textes officiels. Sans phrase vérifiée, le copilote refuse de répondre.</span>
+          </div>
+        </article>
+
+        <aside class="sheet-law sheet-law-home" aria-label="Textes officiels et exemples">
+          <div class="sheet-top">
+            <strong>Textes ouverts sur cet ordinateur</strong>
+            <span id="home-chunk-count"></span>
+          </div>
+
+          <h2 class="law-heading">Deux règlements européens, mot pour mot</h2>
+          <p class="law-intro">
+            La recherche se fait toujours <span data-search-place>sur votre ordinateur</span>. Chaque article cité renvoie directement vers sa page officielle EUR-Lex.
+          </p>
+
+          <div class="reg-grid" id="reg-grid"></div>
+
+          <h3 class="examples-heading">Ou essayez une de ces questions</h3>
+          <ul class="examples-list" id="examples-list"></ul>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ======================================================
+         VIEW 2 : ATTENTE (~45 s, dynamic floating progress)
+         ====================================================== -->
+    <section class="workspace-view" id="view-wait" hidden aria-label="Recherche en cours">
+      <div class="dual-planes">
+        <article class="sheet-main">
+          <div class="sheet-top">
+            <strong>Analyse en cours</strong>
+            <span class="live-badge" id="wait-elapsed">0 s écoulées</span>
+          </div>
+
+          <h1 class="question-title" id="wait-question"></h1>
+          <p class="lead-copy" id="wait-subtitle">
+            Le copilote cherche les passages pertinents <span data-search-place>sur votre ordinateur</span>, rédige la réponse, puis contrôle chaque citation mot pour mot.
+          </p>
+
+          <div class="progress-shell">
+            <div class="progress-meta">
+              <strong id="wait-stage-label" aria-live="polite"></strong>
+              <span id="wait-usual"></span>
+            </div>
+            <div class="progress-track" role="progressbar" id="wait-progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="12">
+              <div class="progress-fill" id="wait-progress-fill"></div>
+            </div>
+          </div>
+
+          <ol class="wait-timeline" id="wait-timeline"></ol>
+
+          <p class="privacy-strip" id="wait-privacy"></p>
+        </article>
+
+        <aside class="sheet-law sheet-law-home" aria-label="Contrôles effectués avant l'affichage">
+          <div class="sheet-top">
+            <strong>Ce qui est vérifié avant d'afficher</strong>
+            <span>Contrôles du code</span>
+          </div>
+
+          <h2 class="law-heading">Pourquoi cette attente ?</h2>
+          <p class="law-intro">
+            Votre question est comparée à tous les textes, puis chaque phrase recopiée est contrôlée. La réponse peut quand même être fausse : lisez l'article avant d'agir.
+          </p>
+
+          <div class="reassurance-stack">
+            <div class="reassurance-card is-active">
+              <strong>Preuve mot pour mot exigée</strong>
+              <p>Chaque phrase citée est comparée au texte officiel. Si aucune n'est retrouvée, aucune réponse n'est affichée.</p>
+            </div>
+            <div class="reassurance-card">
+              <strong>Détection des pièges fréquents</strong>
+              <p>Le code signale les listes incomplètes, les exceptions reformulées et les obligations propres aux fournisseurs d'IA.</p>
+            </div>
+            <div class="reassurance-card">
+              <strong>Liens officiels uniquement</strong>
+              <p>Aucun lien écrit par le modèle n'est cliquable : seuls les liens EUR-Lex et pages officielles vérifiées apparaissent.</p>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ======================================================
+         VIEW 3 : RÉSULTAT (Réponse ou Refus + Floating Law Sheet)
+         ====================================================== -->
+    <section class="workspace-view" id="view-result" hidden aria-label="Réponse et vérification dans la loi">
+      <div class="result-stage" id="result-stage">
+
+        <!-- Left Floating Answer Sheet -->
+        <article class="sheet-main sheet-result" aria-label="Réponse du copilote">
+          <div class="sheet-top">
+            <strong id="result-sheet-label">Réponse du copilote</strong>
+            <div class="sheet-top-actions">
+              <button type="button" class="btn-subtle" id="btn-new-question">Poser une autre question</button>
+            </div>
+          </div>
+
+          <h1 class="question-title" id="result-question"></h1>
+
+          <!-- 5-second comprehension summary bar -->
+          <div class="summary-capsule" id="summary-capsule" role="status">
+            <div class="summary-items" id="summary-items"></div>
+            <button type="button" class="btn-law-toggle" id="btn-toggle-law" aria-expanded="true" aria-controls="law-inspector">
+              Masquer la loi
+            </button>
+          </div>
+
+          <!-- How far this answer can be trusted, always visible (text from the server, one per mode) -->
+          <p class="result-caution" id="result-caution"></p>
+
+          <!-- Refusal / Abstention block (shown only when refused or abstained) -->
+          <div class="refusal-box" id="refusal-box" hidden role="status">
+            <h2 id="refusal-title"></h2>
+            <p id="refusal-explanation"></p>
+            <div class="refusal-actions">
+              <button type="button" class="btn-primary" id="btn-rephrase">Reformuler la question</button>
+            </div>
+          </div>
+
+          <!-- Answer prose (escaped HTML from compliance_copilot.web.answer_html) -->
+          <div class="answer-prose" id="answer-prose"></div>
+
+          <!-- Code warnings (points à vérifier) -->
+          <section class="alerts-card" id="alerts-card" hidden role="note" aria-label="Points à vérifier">
+            <h2 id="alerts-title"></h2>
+            <ul id="alerts-list"></ul>
+          </section>
+
+          <!-- Official fixed notes (e.g. adequacy decisions link) -->
+          <section class="notes-stack" id="notes-stack" hidden aria-label="Notes officielles"></section>
+
+          <!-- Secondary collapsible: uncited articles & full model passages -->
+          <details class="extra-drawer" id="others-drawer" hidden>
+            <summary id="others-summary">Autres articles lus, non cités</summary>
+            <ul class="others-list" id="others-list"></ul>
+          </details>
+
+          <details class="extra-drawer" id="passages-drawer" hidden>
+            <summary id="passages-summary">Passages donnés au modèle</summary>
+            <div class="passages-list" id="passages-list"></div>
+          </details>
+
+          <!-- Mandatory legal disclaimer + signature + timings -->
+          <footer class="legal-foot">
+            <p class="legal-disclaimer" id="result-disclaimer"></p>
+            <p class="legal-meta" id="result-meta"></p>
+          </footer>
+        </article>
+
+        <!-- Right Floating Law Inspector Sheet (Sticky, Tabbed + All View, Collapsible) -->
+        <aside class="sheet-law sheet-inspector" id="law-inspector" aria-label="Ce que dit la loi">
+          <div class="inspector-head">
+            <div>
+              <strong id="inspector-title">Ce que dit la loi</strong>
+              <span class="inspector-sub" id="inspector-sub">Extraits vérifiés mot pour mot</span>
+            </div>
+            <button type="button" class="btn-close-inspector" id="btn-close-law" aria-label="Masquer le volet de la loi">Fermer</button>
+          </div>
+
+          <!-- Source navigation tabs (individual articles + "Tous") -->
+          <div class="inspector-tabs" id="inspector-tabs" role="tablist" aria-label="Articles cités"></div>
+
+          <!-- Dynamic law content -->
+          <div class="inspector-body" id="inspector-body" role="tabpanel"></div>
+
+          <!-- Prev / Next footer for 10-second verification -->
+          <div class="inspector-foot" id="inspector-foot" hidden>
+            <button type="button" class="btn-nav-source" id="btn-prev-source">Article précédent</button>
+            <span class="inspector-counter" id="inspector-counter"></span>
+            <button type="button" class="btn-nav-source" id="btn-next-source">Article suivant</button>
+          </div>
+        </aside>
+
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Floating hover/focus citation proof popover -->
+  <div class="cite-popover" id="cite-popover" hidden role="tooltip">
+    <div class="cite-popover-head">
+      <strong id="popover-place"></strong>
+      <span id="popover-hint">Cliquer pour ouvrir</span>
+    </div>
+    <p class="cite-popover-title" id="popover-title"></p>
+    <blockquote class="cite-popover-quote" id="popover-quote"></blockquote>
+  </div>
+
+  <!-- Floating bottom quick-navigation dock on long answers -->
+  <nav class="floating-bottom-dock" id="floating-bottom-dock" hidden aria-label="Navigation rapide dans la réponse">
+    <div class="bottom-dock-sources" id="bottom-dock-sources"></div>
+    <div class="bottom-dock-actions">
+      <button type="button" class="bottom-dock-btn is-alert" id="bottom-dock-alert" hidden>Alerte</button>
+      <button type="button" class="bottom-dock-btn" id="bottom-dock-law">Loi</button>
+      <button type="button" class="bottom-dock-btn" id="bottom-dock-top">Nouvelle question</button>
+    </div>
+  </nav>
+
+  <script src="/static/mode.js" defer></script>
+  <script src="/static/app.js" defer></script>
+</body>
+</html>

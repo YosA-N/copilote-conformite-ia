@@ -5,6 +5,7 @@ import json
 import math
 import re
 import socket
+import sys
 from pathlib import Path
 
 import pytest
@@ -19,9 +20,16 @@ FIXTURES = Path(__file__).parent / "fixtures"
 
 @pytest.fixture(autouse=True)
 def no_network(monkeypatch):
-    """No test may reach the network (Groq, Ollama…): a connection attempt fails at once, with its address."""
+    """No test may reach the network (Groq, Ollama…): a connection attempt fails at once, with its address.
+
+    One exception, which never leaves the process: on Windows, Python itself builds socket.socketpair() (used by asyncio,
+    hence by the web server) by connecting two sockets of the same process through the loopback address."""
+    connect = socket.socket.connect
 
     def refuse(self, address):
+        caller = sys._getframe(1)
+        if caller.f_globals.get("__name__") == "socket" and "socketpair" in caller.f_code.co_name and address[0] in ("127.0.0.1", "::1"):
+            return connect(self, address)
         raise AssertionError(f"a test tried to connect to {address}: tests must stay offline")
 
     monkeypatch.setattr(socket.socket, "connect", refuse)
