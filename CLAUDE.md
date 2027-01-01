@@ -203,6 +203,13 @@ L'auteur débute en programmation : Claude écrit le code, l'auteur valide. Tout
   - Hors périmètre : mise en ligne publique, comptes, historique enregistré, envoi de documents.
 - **Documentation** (27/12/2026, branche `docs/showcase`) : le README reste court (problème, capture, schéma, résultats des examens, installation, limites principales). Les détails sont dans `docs/` : `utilisation.md`, `mode_distant.md`, `resultats.md` (tous les chiffres et toutes les limites connues). `tests/test_docs.py` vérifie que chaque lien mène quelque part.
 - **Revue de sécurité** (27/12/2026, `docs/securite.md`, `tests/test_injection.py`, `tests/test_repository.py`) : aucune clé dans l'historique, aucun extrait inventé affiché même si le modèle obéit à une question piégée. Onze défauts mineurs corrigés (PR #28, après l'examen 3, avec les points B6 de l'audit du 01/01/2027). Règles d'adresse communes dans `net.py` : aucune redirection suivie, `http(s)` seulement, `https` obligatoire pour la clé hors de cet ordinateur. `Settings.remote` = API distante (il change la recherche) ; `Settings.ollama_elsewhere` = Ollama sur un autre ordinateur : contrôle des données personnelles et avis, sans changer la recherche. **Tout texte qui dit « rien ne sort de votre ordinateur » doit vérifier les deux.**
+- **Corrections de l'audit du 01/01/2027, cœur et scripts** (B1 à B5, branche `fix/core-audit`) :
+  - `RagAnswer.shown_extracts` = ce que l'utilisateur voit (vide sous un refus ou une abstention ; extraits de la réponse réécrite). `extracts`, `verified_extracts` et `generation` restent ceux de la **première** réponse : les mesures, la relecture et les rejeux en dépendent.
+  - Une valeur fausse dans `.env` donne une `SettingsError` en français ; les scripts l'affichent par `cli.run(main)`. Valeur vide = valeur par défaut, sauf `LLM_NUM_GPU` et `SEARCH_MAX_PER_ARTICLE`, où vide a un sens.
+  - `answer_questions.py` et `replay_answers.py` ne remplacent plus un fichier existant sans `--force`, et `--resume` refuse de perdre les réponses à d'autres questions.
+  - Une réponse locale interrompue (Ollama fermé pendant l'écriture) est une erreur, jamais une réponse complète.
+  - **Contrôle de non-régression** : 585 rejeux des générations enregistrées, avant et après : aucun texte de réponse ne change (seul l'ordre de deux extraits affichés change, f11, passe 1).
+  - Points de l'audit vérifiés et **non suivis** : le `.env` utilisé ne dépend pas du dossier de lancement des scripts (`load_dotenv` part du fichier `config.py` et remonte : les copies du projet trouvent ainsi celui du dossier principal) ; rouvrir Chroma à chaque recherche coûte 4 ms ; pas de verrou sur les caches (une question à la fois).
 - **Dépendances** : on n'ajoute une bibliothèque qu'à l'étape qui en a besoin, avec une version épinglée (`==`) dans `requirements.txt`. Les dépendances lourdes d'une option désactivée vont dans `[project.optional-dependencies]` de `pyproject.toml` (séance 7 bis : `rerank`, avec `torch` et `transformers`).
 
 ## Règles
@@ -241,7 +248,7 @@ copy .env.example .env                                 # créer sa configuration
 .venv\Scripts\python scripts\search.py "question"      # afficher les 5 passages les plus proches
 .venv\Scripts\python scripts\evaluate_retrieval.py     # mesurer hit@1 et hit@5
 .venv\Scripts\python scripts\ask.py "question"         # poser une question (réponse + sources)
-.venv\Scripts\python scripts\answer_questions.py --version essai   # écrire eval/answers_essai.md (12 questions) ; nom nouveau à chaque fois : sans --resume, un fichier existant est remplacé
+.venv\Scripts\python scripts\answer_questions.py --version essai   # écrire eval/answers_essai.md (12 questions) ; un fichier existant n'est jamais remplacé sans --force ; --resume le complète
 .venv\Scripts\python scripts\answer_questions.py --questions eval\questions_v1.jsonl --version essai_v1   # poser un autre fichier de questions
 .venv\Scripts\python scripts\review_summary.py --check        # tableau des verdicts des relectures (eval\reviews\*.jsonl)
 .venv\Scripts\python scripts\check_api.py --model qwen/qwen3.8-27b --reasoning-effort none   # séance 7 : un appel d'essai à l'API, limites du compte

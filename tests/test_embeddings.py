@@ -79,3 +79,20 @@ def test_missing_model_suggests_pulling_it(monkeypatch):
 
     with pytest.raises(EmbeddingError, match="ollama pull bge-m3"):
         OllamaEmbedder(BASE_URL, "bge-m3").embed(["question"])
+
+
+@pytest.mark.parametrize("body", [b"<html>proxy</html>", b"{}", b"[]", b'{"embeddings": null}'])
+def test_an_unreadable_answer_is_a_clear_error(monkeypatch, body):
+    monkeypatch.setattr(embeddings, "open_url", lambda request, timeout: io.BytesIO(body))
+
+    with pytest.raises(EmbeddingError, match="illisible"):
+        OllamaEmbedder("http://localhost:11434", "bge-m3").embed(["Une question"])
+
+
+def test_a_connection_cut_by_ollama_is_a_clear_error(monkeypatch):
+    def cut(request, timeout):
+        raise ConnectionResetError("reset")
+
+    monkeypatch.setattr(embeddings, "open_url", cut)
+    with pytest.raises(EmbeddingError, match="ne répond pas"):
+        OllamaEmbedder("http://localhost:11434", "bge-m3").embed(["Une question"])

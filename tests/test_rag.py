@@ -1015,3 +1015,46 @@ def test_auto_uses_the_judge_of_each_extract_in_remote_mode_only(mode, local, re
 
 def test_auto_is_the_default_of_the_settings():
     assert Settings(ollama_base_url="", llm_model="m", embedding_model="e").answer_judge_mode == "auto"
+
+
+# ---------------------------------------------------------------- audit of 01/01/2027, B2: what the shown answer rests on
+
+
+def test_no_extract_is_shown_under_a_refusal(passages):
+    """The model copied a real extract but wrote no answer: the refusal must not look supported."""
+    answer = answer_from_passages(QUESTION, passages, FakeChatModel(reply=f"EXTRAITS :\n- [1] « {ARTICLE_37} »"))
+
+    assert answer.refused and answer.verified_extracts and answer.shown_extracts == []
+    assert "Extraits vérifiés" not in render_footer(answer)
+
+
+def test_no_extract_is_shown_when_the_rewritten_answer_is_refused(passages):
+    invented = "EXTRAITS :\n- [1] « Une phrase que le passage ne contient pas du tout. »\n\nRÉPONSE :\nOui [1]."
+    answer = answer_from_passages(QUESTION, passages, ScriptedChatModel(two_extracts_reply(passages), ["1 : OUI\n2 : NON", invented]),
+                                  judge="extracts")
+
+    assert answer.refused and answer.shown_extracts == [] and "Extraits vérifiés" not in render_footer(answer)
+
+
+def test_the_extracts_shown_are_those_of_the_rewritten_answer(passages):
+    """The second answer copies again the extract judged off the point: it is flagged, and shown, since the answer uses it."""
+    second = second_extract(passages)
+    both = two_extracts_reply(passages)
+    answer = answer_from_passages(QUESTION, passages, ScriptedChatModel(both, ["1 : OUI\n2 : NON", both]), judge="extracts")
+
+    assert any("recopie un extrait qui n'avait pas été jugé utile" in warning for warning in answer.warnings)
+    assert [extract.text for extract in answer.shown_extracts] == [ARTICLE_37, second] and second in render_footer(answer)
+    assert [extract.useful for extract in answer.extracts] == [True, False]  # the review still sees the verdicts on the first answer
+
+
+def test_an_answer_cut_when_it_is_written_again_says_so(passages):
+    class CutAtTheEnd(ScriptedChatModel):
+        def generate(self, messages, on_text=None, **options):
+            generation = super().generate(messages, on_text, **options)
+            return dataclasses.replace(generation, truncated=len(self.calls) == 3)
+
+    answer = answer_from_passages(QUESTION, passages, CutAtTheEnd(two_extracts_reply(passages), ["1 : OUI\n2 : NON", REWRITTEN]),
+                                  judge="extracts")
+
+    assert answer.truncated and answer.text.endswith(CUT_MARK)
+    assert not answer.generation.truncated  # the recorded generation stays the first one, which the replays read

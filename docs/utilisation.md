@@ -92,7 +92,7 @@ Limite : vérifier un extrait prouve que la phrase existe dans la loi, pas qu'el
 
 Comptez environ 40 secondes par question (jusqu'à 1 min 45 pour les longues listes) avec une carte graphique de 4 Go, ordinateur branché sur secteur (sur batterie, Windows peut brider la carte graphique et une réponse peut prendre plusieurs minutes).
 
-`scripts\answer_questions.py --version essai` pose les 10 questions de test et 2 questions hors sujet, puis enregistre les réponses brutes dans `eval/answers_essai.md` pour relecture. L'option `--questions` pose un autre fichier de questions, par exemple `--questions eval\questions_v1.jsonl --version essai_v1`. **Donnez toujours un nom de version nouveau** : sans l'option `--resume`, le script remplace le fichier du même nom, même si ses réponses ont été relues. Les versions existantes sont décrites dans [`eval/README.md`](../eval/README.md).
+`scripts\answer_questions.py --version essai` pose les 10 questions de test et 2 questions hors sujet, puis enregistre les réponses brutes dans `eval/answers_essai.md` pour relecture. L'option `--questions` pose un autre fichier de questions, par exemple `--questions eval\questions_v1.jsonl --version essai_v1`. **Donnez un nom de version nouveau** : si le fichier existe déjà, le script s'arrête sans rien modifier. `--resume` le complète (avec les mêmes questions), `--force` le remplace. Les versions existantes sont décrites dans [`eval/README.md`](../eval/README.md).
 
 ## Mémoire de la carte graphique
 

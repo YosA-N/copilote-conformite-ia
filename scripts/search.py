@@ -9,6 +9,7 @@ Usage, from the repository root:
 import argparse
 import sys
 
+from compliance_copilot.cli import run
 from compliance_copilot.config import INDEX_DIR, load_settings
 from compliance_copilot.embeddings import EmbeddingError, make_embedder
 from compliance_copilot.index import IndexNotReadyError, SearchResult, search
@@ -70,4 +71,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(run(main))

@@ -14,15 +14,16 @@ Usage, from the repository root (the question files of the recorded run):
 
 import argparse
 import dataclasses
-import json
 import sys
 from pathlib import Path
 
 import answer_questions as aq  # same folder: the writer of the answers files
 
+from compliance_copilot.cli import run
 from compliance_copilot.config import EVAL_DIR, LLM_BACKENDS, PROCESSED_DIR, load_settings
 from compliance_copilot.evaluation import load_questions
 from compliance_copilot.index import SearchResult, _metadata
+from compliance_copilot.index import load_chunks as read_chunks
 from compliance_copilot.llm import Generation, LLMError, make_chat_model
 from compliance_copilot.rag import RagAnswer, answer_from_passages
 
@@ -64,7 +65,7 @@ class ReplayChatModel:
 
 
 def load_chunks(path: Path) -> dict[str, dict]:
-    return {chunk["id"]: chunk for chunk in map(json.loads, path.read_text(encoding="utf-8").splitlines()) if chunk}
+    return {chunk["id"]: chunk for chunk in read_chunks(path)}
 
 
 def rebuild_passages(entry: dict, chunks: dict[str, dict]) -> list[SearchResult]:
@@ -101,8 +102,13 @@ def main() -> int:
                         help="moteur de la série d'origine (openai en mode distant, ollama en local) : modèle du juge et de l'en-tête")
     parser.add_argument("--chunks", type=Path, default=PROCESSED_DIR / "chunks.jsonl", help=argparse.SUPPRESS)
     parser.add_argument("--resume", action="store_true", help="garder les réponses déjà dans le fichier")
+    parser.add_argument("--force", action="store_true", help="remplacer le fichier de réponses s'il existe déjà")
     args = parser.parse_args()
     output = EVAL_DIR / f"answers_{args.version}.md"
+    problem = aq.refused_overwrite([output], args.resume, args.force)
+    if problem:
+        print(f"[ERREUR] {problem}")
+        return 1
     record_path = aq.RUNS_DIR / f"answers_{args.source}.jsonl"
 
     settings = load_settings()
@@ -120,6 +126,10 @@ def main() -> int:
     chunks = load_chunks(args.chunks)
 
     previous = aq.previous_answers(output.read_text(encoding="utf-8")) if args.resume and output.exists() else {}
+    problem = aq.dropped_answers(previous, questions)
+    if problem:
+        print(f"[ERREUR] {problem}")
+        return 1
     kept = {question.id: previous[question.id] for question in questions if question.id in previous}
     rows = {id_: row for id_, (row, _) in kept.items()}
     sections = {id_: lines for id_, (_, lines) in kept.items()}
@@ -156,4 +166,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(run(main))
