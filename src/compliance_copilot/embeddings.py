@@ -4,16 +4,16 @@ The model is chosen in .env (EMBEDDING_MODEL). OllamaEmbedder is the only implem
 now; another backend only needs a `model` name and an `embed()` method (see Embedder).
 """
 
+import http.client
 import json
 import urllib.error
 import urllib.parse
 import urllib.request
 from typing import Protocol
 
-from compliance_copilot.config import Settings
+from compliance_copilot.config import DEVICES, Settings
 from compliance_copilot.net import on_this_computer, open_url, web_address
 
-DEVICES = ("gpu", "cpu")
 
 
 class Embedder(Protocol):
@@ -62,12 +62,17 @@ class OllamaEmbedder:
         try:
             with open_url(request, timeout=self.timeout) as response:
                 vectors = json.load(response)["embeddings"]
+            if not isinstance(vectors, list):
+                raise TypeError("embeddings is not a list")
         except urllib.error.HTTPError as error:
             detail = error.read().decode("utf-8", errors="replace")
             hint = f" Avez-vous lancé « ollama pull {self.model} » ?" if "not found" in detail else ""
             raise EmbeddingError(f"Ollama a refusé la demande (HTTP {error.code}) : {detail}.{hint}") from error
-        except (urllib.error.URLError, TimeoutError) as error:
+        except (OSError, http.client.HTTPException) as error:
             raise EmbeddingError(f"Ollama ne répond pas sur {self.base_url} ({error}). Lancez l'application Ollama.") from error
+        except (ValueError, KeyError, TypeError) as error:
+            raise EmbeddingError(f"Ollama a envoyé une réponse illisible sur {self.base_url} : un autre programme utilise "
+                                 "peut-être cette adresse.") from error
         if len(vectors) != len(texts):
             raise EmbeddingError(f"Ollama a renvoyé {len(vectors)} vecteurs pour {len(texts)} textes.")
         return vectors

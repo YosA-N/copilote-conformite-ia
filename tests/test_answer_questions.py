@@ -1,9 +1,14 @@
 """Offline tests for scripts/answer_questions.py: the times line, and the answers kept when a stopped run resumes."""
 
+import dataclasses
 import importlib.util
+import json
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
+
+from compliance_copilot.config import Settings
 from compliance_copilot.llm import Generation
 from compliance_copilot.rag import CitationCheck, RagAnswer
 
@@ -107,3 +112,86 @@ def test_extracts_judged_off_the_point_are_listed_for_the_review():
     assert answer_questions.JUDGED_OUT_TITLE in lines
     assert "- [2] « Les autorités de contrôle coopèrent entre elles dans les cas suivants »" in lines
     assert not any("Le responsable du traitement désigne" in line for line in lines if line.startswith("- ["))
+
+
+# ---------------------------------------------------------------- audit of 01/01/2027, B3 and B4
+
+
+def remote_settings(**changes) -> Settings:
+    return dataclasses.replace(Settings(ollama_base_url="http://localhost:11434", llm_model="small", embedding_model="bge-m3",
+                                        llm_backend="openai", llm_api_model="qwen/qwen3.8-27b"), **changes)
+
+
+def test_the_header_names_the_reasoning_effort_really_sent():
+    assert "« none » (reasoning_effort)" in answer_questions.generation_line(remote_settings())
+    assert "« low » (reasoning_effort)" in answer_questions.generation_line(remote_settings(llm_api_reasoning_effort="low"))
+    assert "réglage par défaut du modèle" in answer_questions.generation_line(remote_settings(llm_api_model="another/model"))
+
+
+@pytest.fixture
+def launch(tmp_path, monkeypatch):
+    """launch(*arguments) → exit code, in a temporary eval/ folder, without any model; one question, q01."""
+    questions = tmp_path / "questions.jsonl"
+    questions.write_text(json.dumps({"id": "q01", "question": "Dois-je désigner un DPO ?", "expected": ["gdpr:art_37"], "coverage": "complet"},
+                                    ensure_ascii=False) + "\n", encoding="utf-8")
+    asked = []
+    outcomes = {}
+
+    def answer(question, *args, **options):
+        asked.append(question)
+        if "error" in outcomes:
+            raise outcomes["error"]
+        return rag_answer()
+
+    replaced = {"EVAL_DIR": tmp_path, "RUNS_DIR": tmp_path / "runs", "load_settings": lambda: remote_settings(llm_backend="ollama"),
+                "make_embedder": lambda *args: None, "make_chat_model": lambda *args: None, "answer_question": answer,
+                "ollama_version": lambda url: "0"}
+    for name, value in replaced.items():
+        monkeypatch.setattr(answer_questions, name, value)
+
+    def run(*arguments: str) -> int:
+        monkeypatch.setattr("sys.argv", ["answer_questions.py", "--version", "v9", "--questions", str(questions), *arguments])
+        return answer_questions.main()
+
+    run.file, run.record, run.asked, run.outcomes = tmp_path / "answers_v9.md", tmp_path / "runs" / "answers_v9.jsonl", asked, outcomes
+    return run
+
+
+def test_an_existing_answers_file_is_never_replaced_without_being_told_to(launch, capsys):
+    launch.file.write_text("answers already reviewed", encoding="utf-8")
+
+    assert launch() == 1
+    shown = capsys.readouterr().out
+    assert "answers_v9.md" in shown and "--resume" in shown and "--force" in shown
+    assert launch.file.read_text(encoding="utf-8") == "answers already reviewed" and launch.asked == []
+
+    assert launch("--force") == 0
+    assert "Dois-je désigner un DPO ?" in launch.file.read_text(encoding="utf-8")
+
+
+def test_recorded_generations_are_protected_too(launch):
+    launch.record.parent.mkdir()
+    launch.record.write_text('{"id": "q07"}\n', encoding="utf-8")
+
+    assert launch("--record") == 1 and launch.asked == []
+    assert launch.record.read_text(encoding="utf-8") == '{"id": "q07"}\n'
+    assert launch() == 0  # without --record, the recorded file is not touched
+    assert launch.record.read_text(encoding="utf-8") == '{"id": "q07"}\n'
+
+
+def test_resuming_with_other_questions_does_not_drop_the_answers_already_there(launch, capsys):
+    """Before: --resume with --ids or another file kept only the questions asked, and lost the others."""
+    launch.file.write_text(ANSWERS_FILE, encoding="utf-8")  # q01 and h01; only q01 is asked now
+
+    assert launch("--resume") == 1
+    assert "h01" in capsys.readouterr().out and launch.file.read_text(encoding="utf-8") == ANSWERS_FILE
+
+
+def test_every_error_of_the_copilot_stops_with_its_message(launch, capsys):
+    from compliance_copilot.privacy import PersonalDataError
+    from compliance_copilot.rerank import RerankerError
+
+    for error in (RerankerError("le reranker manque"), PersonalDataError(["un IBAN"], "Groq")):
+        launch.outcomes["error"] = error
+        assert launch() == 1
+        assert f"[ERREUR] {error}" in capsys.readouterr().out

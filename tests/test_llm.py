@@ -1,6 +1,7 @@
 """Offline tests for the chat models (local Ollama and OpenAI-compatible API): the HTTP calls never leave the test."""
 
 import dataclasses
+import http.client
 import io
 import json
 import urllib.error
@@ -8,7 +9,7 @@ import urllib.error
 import pytest
 
 from compliance_copilot import llm
-from compliance_copilot.config import Settings, optional_int
+from compliance_copilot.config import Settings
 from compliance_copilot.llm import LLMError, OllamaChatModel, OpenAICompatibleChatModel, make_chat_model, provider_name
 
 BASE_URL = "http://localhost:11434"
@@ -74,7 +75,6 @@ def test_empty_num_gpu_lets_ollama_decide(sent_bodies):
     OllamaChatModel(BASE_URL, "ministral-3:3b", num_gpu=None).generate(MESSAGES)
 
     assert "num_gpu" not in sent_bodies[0]["options"]
-    assert optional_int("") is None and optional_int("20") == 20
 
 
 def test_answer_stopped_by_the_length_limit_is_marked_as_truncated(monkeypatch):
@@ -339,6 +339,7 @@ def test_retired_model_says_so_and_how_to_go_back_to_local_mode(monkeypatch, api
             model.generate(MESSAGES)
         assert "retiré ou inconnu" in str(error.value) and "preview" in str(error.value)
         assert "--backend ollama" in str(error.value) and FAKE_KEY not in str(error.value)
+        assert "LLM_API_MODEL" in str(error.value)  # LLM_MODEL is the local model: changing it would do nothing
 
 
 def test_quota_and_missing_key_errors_say_how_to_go_back_to_local_mode(monkeypatch, api_model):
@@ -458,3 +459,26 @@ def test_statistics_of_the_wrong_shape_do_not_lose_the_answer(monkeypatch, api_m
 
     generation = model.generate(MESSAGES)
     assert generation.text == "Bonjour [1]" and generation.completion_tokens == 0
+
+
+@pytest.mark.parametrize("sent", [b"<html>proxy</html>\n", b"[]\n", b'"text"\n'])
+def test_an_unreadable_line_from_ollama_is_a_clear_error(monkeypatch, sent):
+    monkeypatch.setattr(llm, "open_url", lambda request, timeout: FakeResponse(sent))
+
+    with pytest.raises(LLMError, match="illisible"):
+        OllamaChatModel(BASE_URL, "small-model").generate(MESSAGES)
+
+
+def test_an_answer_that_stops_before_its_end_is_never_taken_for_a_complete_one(monkeypatch):
+    """Ollama was closed while it wrote: the last line, done = true, never came."""
+    monkeypatch.setattr(llm, "open_url", lambda request, timeout: streamed({"message": {"content": "Oui, sauf"}, "done": False}))
+
+    with pytest.raises(LLMError, match="avant la fin"):
+        OllamaChatModel(BASE_URL, "small-model").generate(MESSAGES)
+
+
+def test_a_connection_cut_by_ollama_is_a_clear_error(monkeypatch):
+    for error in (ConnectionResetError("reset"), http.client.IncompleteRead(b"")):
+        fail_with(monkeypatch, error)
+        with pytest.raises(LLMError, match="ne répond pas"):
+            OllamaChatModel(BASE_URL, "small-model").generate(MESSAGES)

@@ -121,6 +121,16 @@ class OllamaChatModel:
             )
         return f"Ollama a renvoyé une erreur : {detail}"
 
+    def _read_line(self, line: bytes) -> dict:
+        """One line of the stream: a JSON object."""
+        try:
+            data = json.loads(line)
+        except ValueError:
+            data = None
+        if not isinstance(data, dict):
+            raise LLMError(f"Ollama a envoyé une réponse illisible sur {self.base_url} : un autre programme utilise peut-être cette adresse.")
+        return data
+
     def generate(self, messages: list[dict], on_text: Callable[[str], None] | None = None,
                  should_stop: StopCheck | None = None, max_tokens: int | None = None) -> Generation:
         if not web_address(self.base_url):
@@ -140,10 +150,11 @@ class OllamaChatModel:
                 for line in response:  # one JSON object per line while the answer is written
                     if not line.strip():
                         continue
-                    data = json.loads(line)
+                    data = self._read_line(line)
                     if "error" in data:
-                        raise LLMError(self._explain(data["error"]))
-                    piece = data.get("message", {}).get("content", "")
+                        raise LLMError(self._explain(str(data["error"])))
+                    message = data.get("message")
+                    piece = message.get("content") or "" if isinstance(message, dict) else ""
                     if piece:
                         if not pieces:
                             first_piece = time.perf_counter()
@@ -162,7 +173,7 @@ class OllamaChatModel:
             except ValueError:
                 detail = body
             raise LLMError(self._explain(f"HTTP {error.code} : {detail}")) from error
-        except (urllib.error.URLError, TimeoutError) as error:
+        except (urllib.error.URLError, TimeoutError, ConnectionError, http.client.HTTPException) as error:
             raise LLMError(f"Ollama ne répond pas sur {self.base_url} ({error}). Lancez l'application Ollama.") from error
 
         if stopped:  # Ollama sends its statistics only at the end: count the pieces and time them here
@@ -170,6 +181,8 @@ class OllamaChatModel:
             writing = now - first_piece
             return Generation(text="".join(pieces), prompt_tokens=0, completion_tokens=len(pieces), seconds=now - start,
                               tokens_per_second=len(pieces) / writing if writing > 0 else 0.0, truncated=False, stopped=True)
+        if not final:  # the last line never came: an unfinished answer must not look complete
+            raise LLMError("Ollama s'est arrêté avant la fin de la réponse. Vérifiez que l'application Ollama est ouverte, puis relancez.")
         completion_tokens = final.get("eval_count", 0)
         writing_seconds = final.get("eval_duration", 0) / 1e9
         return Generation(
@@ -241,7 +254,7 @@ class OpenAICompatibleChatModel:
                     f"ou revenez au mode local avec {LOCAL_MODE}.")
         if status == 404 or (status == 400 and RETIRED_MODEL.search(detail)):
             return (f"Modèle {self.model} retiré ou inconnu de l'API {self.base_url} (HTTP {status}) : les modèles en preview "
-                    f"peuvent disparaître. Choisissez un autre modèle avec --model (ou LLM_MODEL), ou revenez au mode local avec {LOCAL_MODE}.")
+                    f"peuvent disparaître. Choisissez un autre modèle avec --model (ou LLM_API_MODEL), ou revenez au mode local avec {LOCAL_MODE}.")
         return self._hide_key(f"L'API {self.base_url} a renvoyé une erreur (HTTP {status}) : {detail}")
 
     def _wait_seconds(self, retry_after: str | None, attempt: int) -> float:
@@ -361,12 +374,16 @@ def default_reasoning_effort(model: str) -> str:
     return "none" if model.startswith("qwen/qwen3") else ""
 
 
+def api_reasoning_effort(settings: Settings) -> str:
+    """The reasoning_effort really sent to the API: the value of .env, else the default of the model; empty if none is sent."""
+    return settings.llm_api_reasoning_effort or default_reasoning_effort(settings.llm_api_model)
+
+
 def make_chat_model(settings: Settings) -> OllamaChatModel | OpenAICompatibleChatModel:
     """The language model configured in .env: local Ollama (LLM_MODEL) by default, the remote API (LLM_API_MODEL) with LLM_BACKEND=openai."""
     if settings.llm_backend not in LLM_BACKENDS:
         raise LLMError(f"LLM_BACKEND doit valoir {' ou '.join(LLM_BACKENDS)} (reçu : {settings.llm_backend}).")
     if settings.llm_backend == "openai":
-        effort = settings.llm_api_reasoning_effort or default_reasoning_effort(settings.llm_api_model)
         return OpenAICompatibleChatModel(
             settings.llm_api_base_url,
             settings.llm_api_model,
@@ -374,7 +391,7 @@ def make_chat_model(settings: Settings) -> OllamaChatModel | OpenAICompatibleCha
             num_ctx=settings.llm_num_ctx,
             temperature=settings.llm_temperature,
             max_tokens=settings.llm_max_tokens,
-            reasoning_effort=effort,
+            reasoning_effort=api_reasoning_effort(settings),
         )
     return OllamaChatModel(
         settings.ollama_base_url,
