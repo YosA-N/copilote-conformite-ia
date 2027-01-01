@@ -25,7 +25,7 @@
 
       <div class="dock-controls">
         <div class="mode-pill" role="group" aria-label="Où la réponse est-elle rédigée ?">
-          <button type="button" id="mode-remote" data-mode="remote" aria-pressed="true">En ligne, chez Groq</button>
+          <button type="button" id="mode-remote" data-mode="remote" aria-pressed="true">En ligne</button>
           <button type="button" id="mode-local" data-mode="local" aria-pressed="false">Sur cet ordinateur</button>
         </div>
 
@@ -98,7 +98,7 @@
             <div class="form-footer">
               <div class="form-actions">
                 <button type="submit" class="btn-primary" id="submit-btn" disabled>Poser la question</button>
-                <span class="wait-hint" id="home-wait-hint">Comptez environ 45 secondes</span>
+                <span class="wait-hint" id="home-wait-hint"></span>
               </div>
               <span class="char-counter" id="char-counter" aria-live="polite">0 / 600</span>
             </div>
@@ -120,7 +120,7 @@
         <aside class="sheet-law sheet-law-home" aria-label="Textes officiels et exemples">
           <div class="sheet-top">
             <strong>Textes ouverts sur cet ordinateur</strong>
-            <span id="home-chunk-count">763 passages</span>
+            <span id="home-chunk-count"></span>
           </div>
 
           <h2 class="law-heading">Deux règlements européens, mot pour mot</h2>
@@ -128,16 +128,7 @@
             La recherche reste toujours sur votre ordinateur. Chaque article cité renvoie directement vers sa page officielle EUR-Lex.
           </p>
 
-          <div class="reg-grid">
-            <div class="reg-tile">
-              <h3>RGPD</h3>
-              <p>Règlement (UE) 2016/679, 99 articles, version du 4 mai 2016</p>
-            </div>
-            <div class="reg-tile">
-              <h3>AI Act</h3>
-              <p>Règlement (UE) 2024/1689, 119 articles et 14 annexes, version du 27 juillet 2026</p>
-            </div>
-          </div>
+          <div class="reg-grid" id="reg-grid"></div>
 
           <h3 class="examples-heading">Ou essayez une de ces questions</h3>
           <ul class="examples-list" id="examples-list"></ul>
@@ -148,7 +139,7 @@
     <!-- ======================================================
          VIEW 2 : ATTENTE (~45 s, dynamic floating progress)
          ====================================================== -->
-    <section class="workspace-view" id="view-wait" hidden aria-live="polite" aria-label="Recherche en cours">
+    <section class="workspace-view" id="view-wait" hidden aria-label="Recherche en cours">
       <div class="dual-planes">
         <article class="sheet-main">
           <div class="sheet-top">
@@ -163,8 +154,8 @@
 
           <div class="progress-shell">
             <div class="progress-meta">
-              <strong id="wait-stage-label"></strong>
-              <span id="wait-usual">Comptez environ 45 secondes</span>
+              <strong id="wait-stage-label" aria-live="polite"></strong>
+              <span id="wait-usual"></span>
             </div>
             <div class="progress-track" role="progressbar" id="wait-progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="12">
               <div class="progress-fill" id="wait-progress-fill"></div>
@@ -286,7 +277,7 @@
           <div class="inspector-tabs" id="inspector-tabs" role="tablist" aria-label="Articles cités"></div>
 
           <!-- Dynamic law content -->
-          <div class="inspector-body" id="inspector-body"></div>
+          <div class="inspector-body" id="inspector-body" role="tabpanel"></div>
 
           <!-- Prev / Next footer for 10-second verification -->
           <div class="inspector-foot" id="inspector-foot" hidden>

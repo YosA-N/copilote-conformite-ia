@@ -890,7 +890,8 @@ summary:focus-visible {
   transition: background 0.2s ease;
 }
 
-.answer-prose p.is-linked {
+.answer-prose p.is-linked,
+.answer-prose li.is-linked {
   background: var(--cobalt-wash);
 }
 
@@ -1278,8 +1279,14 @@ body.dock-visible .sheet-inspector {
   display: none;
 }
 
-.law-quote-fold[open] summary {
+.law-quote-fold[open] .fold-preview,
+.law-quote-fold[open] .fold-open,
+.law-quote-fold:not([open]) .fold-close {
   display: none;
+}
+
+.law-quote-fold[open] summary {
+  margin-bottom: 0.4rem;
 }
 
 .fold-cta {

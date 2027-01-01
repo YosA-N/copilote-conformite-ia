@@ -21,7 +21,6 @@ EXAMPLES = (
     "Dois-je désigner un DPO ?",
 )
 MAX_QUESTION_CHARS = 600
-REMOTE_LABEL = "En ligne, chez Groq"
 LOCAL_LABEL = "Sur cet ordinateur"
 LONG_EXTRACT_WORDS = 70  # a longer extract is folded: its beginning, then the whole text on demand
 EXTRACT_PREVIEW_WORDS = 40
@@ -41,6 +40,11 @@ URL = re.compile(r"https?://[^\s<>«»\"')]+")
 
 def escape(text: str) -> str:
     return html.escape(str(text), quote=True)
+
+
+def remote_label(provider: str) -> str:
+    """'En ligne, chez Groq': the name of the remote mode, with the provider set in .env."""
+    return f"En ligne, chez {provider}"
 
 
 def official_link(url: str) -> bool:
@@ -82,9 +86,9 @@ def linked(text: str) -> str:
 
 
 def shown_extracts(answer: RagAnswer) -> list[Extract]:
-    """The verified extracts that support the answer, as in rag.render_footer: none after an abstention, and never an
+    """The verified extracts that support the answer: none after an abstention or a refusal, and never an
     extract that the relevance check found off the point."""
-    if answer.abstained:
+    if answer.abstained or answer.refused:
         return []
     return [extract for extract in answer.verified_extracts if extract.useful is not False]
 
@@ -105,8 +109,8 @@ def _inline(text: str, sources: set[int]) -> str:
     return CITED.sub(reference, BOLD.sub(r"<strong>\1</strong>", escape(text)))
 
 
-def _line(text: str, extracts: list[str], sources: set[int]) -> str:
-    """One line of the answer; a « quote » found word for word in a verified extract is highlighted, like the extract itself."""
+def _quoted(text: str, extracts: list[str], sources: set[int]) -> str:
+    """A « quote » found word for word in a verified extract is highlighted, like the extract itself."""
     pieces = []
     for piece in QUOTED.split(text):
         quote = piece[1:-1].strip() if QUOTED.fullmatch(piece) else ""
@@ -115,6 +119,17 @@ def _line(text: str, extracts: list[str], sources: set[int]) -> str:
         else:
             pieces.append(_inline(piece, sources))
     return "".join(pieces)
+
+
+def _line(text: str, extracts: list[str], sources: set[int]) -> str:
+    """One line of the answer. Bold around a whole « quote » is laid out first: cutting at the quotes would separate its stars."""
+    pieces, position = [], 0
+    for bold in BOLD.finditer(text):
+        if QUOTED.search(bold.group(1)):
+            pieces += [_quoted(text[position:bold.start()], extracts, sources),
+                       f"<strong>{_quoted(bold.group(1), extracts, sources)}</strong>"]
+            position = bold.end()
+    return "".join(pieces) + _quoted(text[position:], extracts, sources)
 
 
 def answer_html(answer: RagAnswer) -> str:
@@ -175,61 +190,6 @@ def cited_label(places: list[dict]) -> str:
     return " et ".join(f"{count} {name}{'s' if count > 1 else ''}" for count, name in counts if count) or "Aucun article cité"
 
 
-def extract_html(text: str) -> str:
-    """One verified extract, highlighted; a long one is folded after its first words."""
-    words = text.split()
-    if len(words) <= LONG_EXTRACT_WORDS:
-        return f"<blockquote><mark>{escape(text)}</mark></blockquote>"
-    start = " ".join(words[:EXTRACT_PREVIEW_WORDS])
-    return (
-        f"<details><summary><span class=\"cc-start\"><mark>{escape(start)}</mark> […]</span>"
-        f"<span class=\"cc-more\">Lire l'extrait entier ({len(words)} mots)</span></summary>"
-        f"<blockquote><mark>{escape(text)}</mark></blockquote></details>"
-    )
-
-
-def sources_html(answer: RagAnswer) -> str:
-    """Each cited source: where it is, the verified extracts taken from it, and the link to the article on EUR-Lex."""
-    extracts = shown_extracts(answer)
-    cards = []
-    for source in answer.sources:
-        if not source.cited:
-            continue
-        metadata = answer.passages[source.number - 1].metadata
-        quotes = "".join(extract_html(extract.text) for extract in extracts if extract.passage == source.number)
-        if not quotes:
-            quotes = "<p class=\"cc-none\">Aucune phrase de ce passage n'a été recopiée : lisez l'article pour vérifier.</p>"
-        kind = "l'article" if metadata["unit_type"] == "article" else "l'annexe"
-        cards.append(
-            f'<section class="cc-source" id="source-{source.number}">'
-            f'<h3><span class="cc-number">{source.number}</span>{escape(place(metadata))}</h3>'
-            f'<p class="cc-title">{escape(metadata["title"])}</p>{quotes}'
-            f'<p class="cc-link">{link(source.url, f"Lire {kind} sur EUR-Lex")} '
-            f'<span>version du {escape(french_date(source.version_date))}</span></p></section>'
-        )
-    return "".join(cards)
-
-
-def others_html(answer: RagAnswer) -> str:
-    """The passages read but not cited, as a list of links."""
-    items = [
-        f"<li>{link(source.url, place(answer.passages[source.number - 1].metadata))} "
-        f"<span>{escape(answer.passages[source.number - 1].metadata['title'])}</span></li>"
-        for source in answer.sources if not source.cited
-    ]
-    return f'<ul class="cc-others">{"".join(items)}</ul>' if items else ""
-
-
-def passages_html(answer: RagAnswer) -> str:
-    """The full text of every passage given to the model, folded."""
-    blocks = []
-    for number, passage in enumerate(answer.passages, start=1):
-        paragraphs = passage.text.split("\n\n", 1)[-1].splitlines()
-        body = "".join(f"<p>{escape(line)}</p>" for line in paragraphs if line.strip())
-        blocks.append(f'<details class="cc-passage"><summary>{number}. {escape(place(passage.metadata))}</summary>{body}</details>')
-    return "".join(blocks)
-
-
 # ---------------------------------------------------------------- the whole result
 
 
@@ -241,7 +201,7 @@ class NoAnswer:
 
 def no_answer(answer: RagAnswer) -> NoAnswer | None:
     """Why there is no answer, in words for the user; None when there is one."""
-    advice = "Reformulez la question avec plus de détails, ou lisez les articles ci-dessous."
+    advice = "Reformulez la question avec plus de détails, ou lisez les articles proposés."
     if answer.abstained:
         return NoAnswer(
             "Le copilote préfère ne pas répondre",
@@ -253,43 +213,6 @@ def no_answer(answer: RagAnswer) -> NoAnswer | None:
             f"Le copilote ne connaît que le RGPD et l'AI Act, et il ne répond que s'il peut recopier une phrase exacte de ces textes. {advice}",
         )
     return None
-
-
-def result_html(answer: RagAnswer) -> str:
-    """The question, then the answer and its alerts with the proof beside them; or the reason why there is no answer."""
-    question = f'<h2 class="cc-question">{escape(answer.question)}</h2>'
-    alerts = alerts_html(answer) + notes_html(answer)
-    nothing = no_answer(answer)
-    if nothing:
-        return (
-            f'<article class="cc-result">{question}<div class="cc-silence"><h3>{escape(nothing.title)}</h3>'
-            f"<p>{escape(nothing.explanation)}</p></div>{alerts}</article>"
-        )
-    proof = sources_html(answer)
-    beside = (
-        f'<aside class="cc-proof" aria-label="Ce que dit la loi"><h2>Ce que dit la loi</h2>{proof}</aside>' if proof else ""
-    )
-    return (
-        f'<article class="cc-result">{question}<div class="cc-columns{"" if proof else " cc-single"}">'
-        f'<div><div class="cc-answer">{answer_html(answer)}</div>{alerts}</div>{beside}</div></article>'
-    )
-
-
-def alerts_html(answer: RagAnswer) -> str:
-    """The warnings of the code, as they are written by the core."""
-    if not answer.warnings:
-        return ""
-    count = len(answer.warnings)
-    title = "Un point à vérifier" if count == 1 else f"{count} points à vérifier"
-    items = "".join(f"<li>{escape(warning)}</li>" for warning in answer.warnings)
-    return f'<div class="cc-alerts" role="note"><h3>{title}</h3><ul>{items}</ul></div>'
-
-
-def notes_html(answer: RagAnswer) -> str:
-    """The fixed notes of the code (for example the official list of the adequacy decisions)."""
-    if not answer.notes:
-        return ""
-    return '<div class="cc-notes">' + "".join(f"<p>{linked(note)}</p>" for note in answer.notes) + "</div>"
 
 
 def total_seconds(answer: RagAnswer) -> float:
@@ -310,11 +233,6 @@ def times_text(answer: RagAnswer) -> str:
 
 
 # ---------------------------------------------------------------- messages
-
-
-def message_html(title: str, message: str) -> str:
-    """An error or a refusal: what happened, then what to do. Escaped like the rest: an API may write anything in its errors."""
-    return f'<div class="cc-message" role="alert"><h3>{escape(title)}</h3><p>{escape(message)}</p></div>'
 
 
 def page_message(message: object) -> str:

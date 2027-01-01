@@ -8,26 +8,33 @@ non-localhost Host/Origin headers, and sets strict security headers (including a
 from __future__ import annotations
 
 import dataclasses
+import hashlib
 import logging
 import os
+import re
 import threading
 import time
 from pathlib import Path
-from urllib.parse import urlsplit
 
 import anyio
+from dotenv import dotenv_values, find_dotenv
 from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from compliance_copilot import config, copilot, health, index, web
+from compliance_copilot.embeddings import EmbeddingError
+from compliance_copilot.index import IndexNotReadyError
 from compliance_copilot.llm import provider_name
 from compliance_copilot.privacy import PersonalDataError
 from compliance_copilot.rag import DISCLAIMER
 from compliance_copilot.rerank import resolve_search
+from compliance_copilot.sources import SOURCES
 
 LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
+LOCAL_HOST_HEADER = re.compile(r"(localhost|127\.0\.0\.1|\[::1\])(:\d{1,5})?")
 MODES = {"remote": "openai", "local": "ollama"}
 UNEXPECTED = "Une erreur inattendue s'est produite. Le détail est affiché dans la fenêtre où vous avez lancé la page."
 RELIABILITY_NOTE = (
@@ -65,24 +72,13 @@ class AskRequest(BaseModel):
 
 
 def is_local_host_header(host: str) -> bool:
-    """True when an HTTP Host header names localhost, 127.0.0.1 or [::1] (with an optional port)."""
-    raw = host.strip().lower()
-    if not raw:
-        return False
-    try:
-        parsed = urlsplit(f"http://{raw}")
-    except ValueError:
-        return False
-    return parsed.hostname in LOCAL_HOSTS and parsed.username is None and parsed.path == ""
+    """True when an HTTP Host header is exactly localhost, 127.0.0.1 or [::1], with an optional port."""
+    return LOCAL_HOST_HEADER.fullmatch(host.strip().lower()) is not None
 
 
-def is_local_origin(origin: str) -> bool:
-    """True when an Origin header comes from http://localhost or http://127.0.0.1 (or [::1])."""
-    try:
-        parsed = urlsplit(origin.strip())
-    except ValueError:
-        return False
-    return parsed.scheme == "http" and parsed.hostname in LOCAL_HOSTS and parsed.username is None
+def is_same_origin(origin: str, host: str) -> bool:
+    """True when an Origin header is the address of this page: another program of this computer (another port) is refused."""
+    return origin.strip().lower() == f"http://{host.strip().lower()}"
 
 
 def ensure_local_bind(host: str) -> str:
@@ -96,35 +92,60 @@ def ensure_local_bind(host: str) -> str:
     return cleaned
 
 
-class _RuntimeCache:
-    """Keeps prepared Copilot instances per settings and briefly caches Ollama's readiness check."""
+class _EnvFile:
+    """Follows .env while the page runs: a key added or corrected there is used by the next question, without a restart.
+
+    As with load_dotenv(), a variable already set in the terminal always wins, and PYTHON_DOTENV_DISABLED turns the file off."""
 
     def __init__(self) -> None:
-        self._lock = threading.Lock()
-        self._copilots: dict[config.Settings, copilot.Copilot] = {}
-        self._ollama_cache: dict[str, tuple[float, bool]] = {}
+        self._terminal = frozenset(os.environ)
+        self._from_file: set[str] = set()
+
+    def refresh(self) -> None:
+        if os.getenv("PYTHON_DOTENV_DISABLED", "").casefold() in {"1", "true", "t", "yes", "y"}:
+            return
+        values = {name: value for name, value in dotenv_values(find_dotenv()).items()
+                  if value is not None and name not in self._terminal}
+        for name in self._from_file - values.keys():
+            os.environ.pop(name, None)
+        os.environ.update(values)
+        self._from_file = set(values)
+
+
+class _RuntimeCache:
+    """The prepared copilot of each mode, and the last check of Ollama."""
+
+    OLLAMA_TTL, OLLAMA_DOWN_TTL = 30.0, 2.0  # seconds; short after a failure, so that starting Ollama is seen at once
+
+    def __init__(self) -> None:
+        self._lock, self._ollama_lock = threading.Lock(), threading.Lock()
+        self._copilots: dict[str, tuple[tuple, copilot.Copilot]] = {}
+        self._ollama: dict[str, tuple[float, health.OllamaCheck]] = {}
+        self.asking = threading.Lock()  # one question at a time: the models share their counters, the memory and the GPU
 
     def get_copilot(self, settings: config.Settings) -> copilot.Copilot:
+        """One copilot per mode, made again when a setting or the key changes (only a fingerprint of the key is kept here)."""
+        key = os.getenv(settings.llm_api_key_env, "") if settings.remote else ""
+        identity = (settings, hashlib.sha256(key.encode("utf-8")).hexdigest())
         with self._lock:
-            instance = self._copilots.get(settings)
-            if instance is None:
-                instance = copilot.make_copilot(settings)
-                self._copilots[settings] = instance
-            return instance
+            kept = self._copilots.get(settings.llm_backend)
+            if kept is None or kept[0] != identity:
+                kept = self._copilots[settings.llm_backend] = (identity, copilot.make_copilot(settings))
+            return kept[1]
 
-    def ollama_ready(self, base_url: str, ttl: float = 30.0) -> bool:
-        now = time.monotonic()
-        cached = self._ollama_cache.get(base_url)
-        if cached and now - cached[0] < ttl:
-            return cached[1]
-        ok = health.check_ollama(base_url).ok
-        self._ollama_cache[base_url] = (now, ok)
-        return ok
+    def check_ollama(self, base_url: str) -> health.OllamaCheck:
+        with self._ollama_lock:
+            cached = self._ollama.get(base_url)
+            if cached and time.monotonic() - cached[0] < (self.OLLAMA_TTL if cached[1].ok else self.OLLAMA_DOWN_TTL):
+                return cached[1]
+            check = health.check_ollama(base_url)
+            self._ollama[base_url] = (time.monotonic(), check)
+            return check
 
     def clear(self) -> None:
-        with self._lock:
+        with self._lock, self._ollama_lock:
             self._copilots.clear()
-            self._ollama_cache.clear()
+            self._ollama.clear()
 
 
 def _resolve_mode_settings(mode: str) -> tuple[config.Settings, str]:
@@ -134,22 +155,30 @@ def _resolve_mode_settings(mode: str) -> tuple[config.Settings, str]:
     return resolve_search(dataclasses.replace(config.load_settings(), llm_backend=backend))
 
 
-def _status_items(settings: config.Settings, notice: str, ollama_ok: bool) -> list[dict]:
-    manifest = index.read_manifest(config.INDEX_DIR)
+def missing_models(settings: config.Settings, installed: list[str]) -> list[str]:
+    """The models this mode needs from Ollama and that are not there (« bge-m3 » is listed as « bge-m3:latest »)."""
+    needed = [settings.embedding_model] + ([] if settings.remote else [settings.llm_model])
+    return [name for name in needed if name not in installed and f"{name}:latest" not in installed]
+
+
+def _status_items(settings: config.Settings, notice: str, ollama: health.OllamaCheck, manifest: dict | None) -> list[dict]:
     items = [
         {
-            "ok": ollama_ok,
-            "label": "Ollama est lancé" if ollama_ok else "Ollama est arrêté : lancez l'application",
+            "ok": ollama.ok,
+            "label": "Ollama est lancé" if ollama.ok else "Ollama est arrêté : lancez l'application",
         },
         {
             "ok": manifest is not None,
             "label": (
                 f"Textes de loi prêts ({manifest['chunk_count']} passages)"
                 if manifest is not None
-                else "Textes de loi absents : lancez scripts\\build_index.py"
+                else "Textes de loi absents : lancez scripts/build_index.py"
             ),
         },
     ]
+    if ollama.ok:
+        items += [{"ok": False, "label": f"Modèle {name} absent : lancez « ollama pull {name} »"}
+                  for name in missing_models(settings, ollama.models)]
     if settings.remote:
         env_name = settings.llm_api_key_env  # never read or send the value, only its presence
         has_key = bool(os.getenv(env_name, "").strip())
@@ -194,11 +223,38 @@ def wait_steps(settings: config.Settings) -> list[dict]:
     return steps
 
 
+def usual_wait(settings: config.Settings) -> str:
+    """The usual time of a question: the sum of the steps shown while waiting, rounded up to 5 s."""
+    total = -(-sum(step["seconds"] for step in wait_steps(settings)) // 5) * 5
+    minutes, seconds = divmod(total, 60)
+    text = f"{total} secondes" if not minutes else f"{minutes} min {seconds:02d}" if seconds else f"{minutes} minute{'s' if minutes > 1 else ''}"
+    return f"Comptez environ {text}" + ("" if settings.remote else ", parfois bien plus")
+
+
+def regulations() -> list[dict]:
+    """The texts of the corpus, as the home page names them."""
+    return [
+        {"name": source.name, "detail": f"{source.reference[0].upper()}{source.reference[1:]}, {source.expected_articles} articles"
+         + (f" et {source.expected_annexes} annexes" if source.expected_annexes else "")
+         + f", version du {web.french_date(source.version_date)}"}
+        for source in SOURCES
+    ]
+
+
 def create_app() -> FastAPI:
     """Build the local-only FastAPI application."""
     app = FastAPI(title="Copilote de conformité", docs_url=None, redoc_url=None, openapi_url=None)
-    cache = _RuntimeCache()
+    cache, env_file = _RuntimeCache(), _EnvFile()
     app.state.cache = cache
+
+    def mode_settings(mode: str) -> tuple[config.Settings, str]:
+        env_file.refresh()
+        return _resolve_mode_settings(mode)
+
+    @app.exception_handler(RequestValidationError)
+    async def unreadable_request(request: Request, error: RequestValidationError) -> JSONResponse:
+        return JSONResponse(status_code=422, content={"kind": "error", "title": "Demande illisible",
+                                                      "message": "La page a envoyé une demande incomplète : rechargez-la, puis réessayez."})
 
     @app.middleware("http")
     async def security_guard(request: Request, call_next):
@@ -211,14 +267,14 @@ def create_app() -> FastAPI:
             )
         if request.method in ("POST", "PUT", "PATCH", "DELETE"):
             origin = request.headers.get("origin")
-            if origin is not None and not is_local_origin(origin):
+            if origin is not None and not is_same_origin(origin, host):
                 return JSONResponse(
                     status_code=403,
                     content={"kind": "error", "title": "Requête bloquée par sécurité",
                              "message": "Les requêtes venues d'un autre site sont refusées."},
                 )
             sec_fetch_site = request.headers.get("sec-fetch-site", "").lower()
-            if sec_fetch_site and sec_fetch_site not in ("same-origin", "same-site", "none"):
+            if sec_fetch_site and sec_fetch_site not in ("same-origin", "none"):
                 return JSONResponse(
                     status_code=403,
                     content={"kind": "error", "title": "Requête bloquée par sécurité",
@@ -246,12 +302,13 @@ def create_app() -> FastAPI:
             return JSONResponse(
                 status_code=400,
                 content={"kind": "error", "title": "Mode inconnu",
-                         "message": "Choisissez le mode « En ligne, chez Groq » ou « Sur cet ordinateur »."},
+                         "message": "Choisissez le mode en ligne ou « Sur cet ordinateur »."},
             )
         try:
-            settings, notice = _resolve_mode_settings(mode)
-            ollama_ok = await anyio.to_thread.run_sync(cache.ollama_ready, settings.ollama_base_url)
-            states = _status_items(settings, notice, ollama_ok)
+            settings, notice = mode_settings(mode)
+            ollama = await anyio.to_thread.run_sync(cache.check_ollama, settings.ollama_base_url)
+            manifest = index.read_manifest(config.INDEX_DIR)
+            states = _status_items(settings, notice, ollama, manifest)
         except ValueError as error:
             return JSONResponse(
                 status_code=200,
@@ -269,21 +326,22 @@ def create_app() -> FastAPI:
                 content={"kind": "error", "title": web.error_title(UNEXPECTED), "message": UNEXPECTED},
             )
 
-        manifest = index.read_manifest(config.INDEX_DIR)
+        remote_label = web.remote_label(provider_name(settings.llm_api_base_url))
         return JSONResponse({
             "kind": "status",
             "mode": mode,
-            "mode_label": web.REMOTE_LABEL if settings.remote else web.LOCAL_LABEL,
-            "remote_label": web.REMOTE_LABEL,
+            "mode_label": remote_label if settings.remote else web.LOCAL_LABEL,
+            "remote_label": remote_label,
             "local_label": web.LOCAL_LABEL,
             "remote": settings.remote,
             "notice": web.page_message(copilot.remote_notice(settings)) if settings.remote else LOCAL_NOTICE,
-            "usual_wait": "Comptez environ 45 secondes" if settings.remote else "Comptez environ 40 secondes, parfois plus d'une minute",
+            "usual_wait": usual_wait(settings),
             "steps": wait_steps(settings),
             "reliability": RELIABILITY_NOTE,
             "caution": REMOTE_CAUTION if settings.remote else LOCAL_CAUTION,
             "disclaimer": DISCLAIMER,
             "examples": list(web.EXAMPLES),
+            "regulations": regulations(),
             "max_question_chars": web.MAX_QUESTION_CHARS,
             "chunk_count": manifest["chunk_count"] if manifest else 0,
             "states": states,
@@ -295,7 +353,7 @@ def create_app() -> FastAPI:
             return JSONResponse(
                 status_code=400,
                 content={"kind": "error", "title": "Mode inconnu",
-                         "message": "Choisissez le mode « En ligne, chez Groq » ou « Sur cet ordinateur »."},
+                         "message": "Choisissez le mode en ligne ou « Sur cet ordinateur »."},
             )
         question = body.question.strip()
         if not question:
@@ -312,7 +370,7 @@ def create_app() -> FastAPI:
             })
 
         try:
-            settings, _ = _resolve_mode_settings(body.mode)
+            settings, _ = mode_settings(body.mode)
         except ValueError as error:
             return JSONResponse({
                 "kind": "error",
@@ -320,7 +378,7 @@ def create_app() -> FastAPI:
                 "message": str(error),
             })
 
-        def _run() -> dict:
+        def _answer() -> dict:
             try:
                 answer = cache.get_copilot(settings).ask(question)
                 return web.answer_payload(answer, copilot.signature(settings), REMOTE_CAUTION if settings.remote else LOCAL_CAUTION)
@@ -336,6 +394,8 @@ def create_app() -> FastAPI:
                     "kind": "error",
                     "title": web.error_title(message),
                     "message": message,
+                    # Ollama and the texts are needed by both modes: the other one would stop on the same error.
+                    "offer_local": settings.remote and not isinstance(error, (IndexNotReadyError, EmbeddingError)),
                 }
             except Exception:  # noqa: BLE001 - never expose traceback or secrets on the page
                 log.exception("unexpected error while answering")
@@ -345,7 +405,19 @@ def create_app() -> FastAPI:
                     "message": UNEXPECTED,
                 }
 
-        payload = await anyio.to_thread.run_sync(_run)
-        return JSONResponse(payload)
+        def _run() -> tuple[int, dict]:
+            if not cache.asking.acquire(blocking=False):
+                return 409, {
+                    "kind": "error",
+                    "title": "Une question est déjà en cours",
+                    "message": "Le copilote répond à une question à la fois. Attendez la réponse dans l'autre onglet, puis reposez la vôtre.",
+                }
+            try:
+                return 200, _answer()
+            finally:
+                cache.asking.release()
+
+        status, payload = await anyio.to_thread.run_sync(_run)
+        return JSONResponse(payload, status_code=status)
 
     return app

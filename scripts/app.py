@@ -66,21 +66,31 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Page arrêtée par sécurité : {error}", file=sys.stderr)
         return 2
 
+    if not 1 <= args.port <= 65535:
+        print(f"Le port {args.port} n'existe pas : choisissez un nombre entre 1 et 65535, par exemple --port 8000.", file=sys.stderr)
+        return 2
+    if host == "localhost":
+        host = "127.0.0.1"  # one address only: the one that is checked, shown and opened
+
     url = f"http://{f'[{host}]' if ':' in host else host}:{args.port}"
     if not port_is_free(host, args.port):
         print(
             f"Le port {args.port} est déjà utilisé : la page est peut-être déjà ouverte ({url}).\n"
-            f"Arrêtez-la avec Ctrl+C dans son terminal, ou choisissez un autre port : --port {args.port + 1}",
+            f"Arrêtez-la avec Ctrl+C dans son terminal, ou choisissez un autre port : --port {args.port + 1 if args.port < 65535 else 8000}",
             file=sys.stderr,
         )
         return 3
     print(f"Copilote de conformité (visible sur cet ordinateur seulement) : {url}")
     print("Appuyez sur Ctrl+C pour arrêter la page.")
 
+    opening = threading.Timer(0.8, webbrowser.open, args=(url,))
+    opening.daemon = True
     if not args.no_browser:
-        threading.Timer(0.8, webbrowser.open, args=(url,)).start()
-
-    uvicorn.run(create_app(), host=host, port=args.port, log_level="warning")
+        opening.start()
+    try:
+        uvicorn.run(create_app(), host=host, port=args.port, log_level="warning")
+    finally:
+        opening.cancel()  # the server stopped before the browser was opened: nothing to show
     return 0
 
 

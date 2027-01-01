@@ -5,6 +5,7 @@ Skipped when Node.js is absent; the CI runs it on Windows and Ubuntu.
 """
 
 import json
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -13,6 +14,7 @@ import pytest
 
 STATIC = Path(__file__).resolve().parents[1] / "src" / "compliance_copilot" / "static"
 NODE = shutil.which("node")
+assert NODE or not os.getenv("CI"), "Node.js is missing in the CI: the test of the mode would be skipped in silence"
 needs_node = pytest.mark.skipif(NODE is None, reason="Node.js absent")
 
 # A server whose answers are released one by one, in the order chosen by the test.

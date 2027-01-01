@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import dataclasses
 import importlib.util
+import os
 import socket
 import sys
 from pathlib import Path
@@ -22,7 +23,10 @@ from test_web import EXTRACT, rag_answer  # noqa: E402
 
 from compliance_copilot import config, copilot, health, index, server, web  # noqa: E402
 from compliance_copilot.adequacy import ADEQUACY_NOTE  # noqa: E402
-from compliance_copilot.config import Settings  # noqa: E402
+from compliance_copilot.config import EVAL_DIR, Settings  # noqa: E402
+from compliance_copilot.embeddings import EmbeddingError  # noqa: E402
+from compliance_copilot.evaluation import load_reviews, verdict_counts  # noqa: E402
+from compliance_copilot.index import IndexNotReadyError  # noqa: E402
 from compliance_copilot.llm import LLMError  # noqa: E402
 from compliance_copilot.privacy import refuse_personal_data  # noqa: E402
 from compliance_copilot.rag import ABSTENTION, DISCLAIMER, REFUSAL  # noqa: E402
@@ -37,6 +41,9 @@ SETTINGS = Settings(
     search_rerank_mode="off",
     search_rewrite_mode="off",
 )
+
+
+MODELS = ["qwen3:4b-instruct", "bge-m3:latest"]
 
 
 class FakeCopilot:
@@ -64,7 +71,8 @@ def client(monkeypatch) -> TestClient:
     monkeypatch.setenv("TEST_LLM_API_KEY", KEY)
     monkeypatch.setattr(config, "load_settings", lambda: SETTINGS)
     monkeypatch.setattr(copilot, "make_copilot", FakeCopilot)
-    monkeypatch.setattr(health, "check_ollama", lambda url: health.OllamaCheck(ok=True, version="0"))
+    monkeypatch.setattr(health, "check_ollama", lambda url: health.OllamaCheck(ok=True, version="0", models=MODELS))
+    monkeypatch.setattr(server, "find_dotenv", lambda: "")  # never the real .env of the computer
     monkeypatch.setattr(index, "read_manifest", lambda path: {"chunk_count": 763})
     FakeCopilot.asked, FakeCopilot.built = [], []
     FakeCopilot.outcome = rag_answer(
@@ -100,25 +108,26 @@ def test_home_page_and_static_assets_carry_strict_security_headers(client):
     assert client.get("/openapi.json").status_code == 404
 
 
-@pytest.mark.parametrize("bad_host", ["evil.example", "192.168.1.10:8000", "localhost.evil.example", ""])
+@pytest.mark.parametrize("bad_host", ["evil.example", "192.168.1.10:8000", "localhost.evil.example", "", "localhost?evil=1", "localhost#x", "localhost:abc", "localhost:8000/x", "a@localhost"])
 def test_non_localhost_host_header_is_rejected(client, bad_host):
     res = client.get("/api/status", headers={"Host": bad_host})
     assert res.status_code == 403
     assert "sécurité" in res.json()["title"].lower()
 
 
-@pytest.mark.parametrize("bad_origin", ["https://evil.example", "http://192.168.1.5:8000", "http://localhost.evil.example"])
+@pytest.mark.parametrize("bad_origin", ["https://evil.example", "http://192.168.1.5:8000", "http://localhost.evil.example", "null", "http://localhost:3000", "http://127.0.0.1:3000", "https://127.0.0.1:8000"])
 def test_cross_origin_post_is_rejected(client, bad_origin):
     res = client.post("/api/ask", json={"question": "Test ?", "mode": "remote"}, headers={"Origin": bad_origin})
     assert res.status_code == 403
     assert FakeCopilot.asked == []
 
 
-def test_cross_site_fetch_metadata_is_rejected(client):
+@pytest.mark.parametrize("site", ["cross-site", "same-site"])  # same-site: another program of this computer, on another port
+def test_cross_site_fetch_metadata_is_rejected(client, site):
     res = client.post(
         "/api/ask",
         json={"question": "Test ?", "mode": "remote"},
-        headers={"Sec-Fetch-Site": "cross-site"},
+        headers={"Sec-Fetch-Site": site},
     )
     assert res.status_code == 403
     assert FakeCopilot.asked == []
@@ -169,6 +178,36 @@ def test_a_port_is_taken_only_while_another_program_listens():
     assert launcher.port_is_free("127.0.0.1", port)
 
 
+@pytest.mark.parametrize("port", ["0", "-1", "65536"])
+def test_launcher_refuses_a_port_that_does_not_exist(port, capsys):
+    assert load_launcher().main(["--no-browser", f"--port={port}"]) == 2
+    assert f"Le port {port} n'existe pas" in capsys.readouterr().err
+
+
+def test_the_browser_is_not_opened_when_the_server_cannot_start(monkeypatch):
+    import uvicorn
+
+    launcher, timers = load_launcher(), []
+
+    class Timer:
+        def __init__(self, delay, action, args=()):
+            self.daemon, self.events = False, []
+            timers.append(self)
+
+        def start(self):
+            self.events.append(("start", self.daemon))
+
+        def cancel(self):
+            self.events.append("cancel")
+
+    monkeypatch.setattr(launcher.threading, "Timer", Timer)
+    monkeypatch.setattr(launcher, "port_is_free", lambda host, port: True)
+    monkeypatch.setattr(uvicorn, "run", lambda *args, **kwargs: (_ for _ in ()).throw(SystemExit(1)))
+    with pytest.raises(SystemExit):
+        launcher.main(["--host", "localhost"])
+    assert timers[0].events == [("start", True), "cancel"]
+
+
 def test_launcher_blames_the_missing_library_only_when_it_is_missing(monkeypatch, capsys):
     launcher = load_launcher()
     monkeypatch.setitem(sys.modules, "uvicorn", None)  # import uvicorn → ModuleNotFoundError
@@ -193,6 +232,125 @@ def test_wait_steps_describe_what_each_mode_really_does():
     assert ["Groq" in step["usual"] for step in remote] == [True, False, True, True]  # the search is always local
     without_reranker = server.wait_steps(dataclasses.replace(SETTINGS, llm_backend="openai"))
     assert [step["title"] for step in without_reranker][0] == "Recherche dans les textes"
+
+
+def test_the_announced_time_is_the_sum_of_the_steps():
+    def wait(**changes):
+        return server.usual_wait(dataclasses.replace(SETTINGS, **{"llm_backend": "openai", **changes}))
+
+    assert wait(search_rerank_mode="on", search_rewrite_mode="on") == "Comptez environ 40 secondes"
+    assert wait() == "Comptez environ 10 secondes"  # without the reranker, the remote mode is fast
+    assert wait(llm_backend="ollama") == "Comptez environ 45 secondes, parfois bien plus"
+    assert wait(llm_backend="ollama", search_rerank_mode="on") == "Comptez environ 1 min 15, parfois bien plus"
+
+
+def test_the_reliability_figures_are_those_of_the_review_of_exam_2():
+    def mean(mode, verdict):
+        counts = [verdict_counts(load_reviews(EVAL_DIR / "reviews" / f"exam2_{mode}_{number}.jsonl")) for number in (1, 2, 3)]
+        assert all(sum(count.values()) == 28 for count in counts)
+        return round(sum(count[verdict] for count in counts) / 3)
+
+    remote, local = [(mean(mode, "juste"), mean(mode, "dangereux")) for mode in ("remote", "local")]
+    assert f"{remote[0]} réponses justes et {remote[1]} dangereuse ;" in server.RELIABILITY_NOTE
+    assert f"{local[0]} justes et {local[1]} dangereuses" in server.RELIABILITY_NOTE
+    assert f"{remote[0]} réponses sur 28 étaient justes et {remote[1]} dangereuse," in server.REMOTE_CAUTION
+    assert f"{local[0]} réponses sur 28 étaient justes et {local[1]} dangereuses," in server.LOCAL_CAUTION
+
+
+def test_the_texts_and_the_provider_shown_come_from_the_settings(client, monkeypatch):
+    data = client.get("/api/status?mode=remote").json()
+    assert data["remote_label"] == "En ligne, chez Groq"
+    assert [(text["name"], text["detail"]) for text in data["regulations"]] == [
+        ("RGPD", "Règlement (UE) 2016/679, 99 articles, version du 4 mai 2016"),
+        ("AI Act", "Règlement (UE) 2024/1689, 119 articles et 14 annexes, version du 27 juillet 2026")]
+    monkeypatch.setattr(config, "load_settings", lambda: dataclasses.replace(SETTINGS, llm_api_base_url="https://api.example.eu/v1"))
+    assert client.get("/api/status?mode=remote").json()["remote_label"] == "En ligne, chez api.example.eu"
+
+
+def test_a_missing_model_is_named_only_in_the_mode_that_needs_it(client, monkeypatch):
+    monkeypatch.setattr(health, "check_ollama", lambda url: health.OllamaCheck(ok=True, version="0", models=["bge-m3:latest"]))
+    client.app.state.cache.clear()
+    missing = "Modèle qwen3:4b-instruct absent : lancez « ollama pull qwen3:4b-instruct »"
+    states = {mode: [item["label"] for item in client.get(f"/api/status?mode={mode}").json()["states"]] for mode in ("local", "remote")}
+    assert missing in states["local"] and missing not in states["remote"]
+
+
+def test_ollama_is_checked_again_soon_after_a_failure_but_not_after_a_success(client, monkeypatch):
+    checks, clock = [], [100.0]
+    monkeypatch.setattr(server.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(health, "check_ollama", lambda url: checks.append(url) or health.OllamaCheck(ok=len(checks) > 1, models=MODELS))
+    cache = client.app.state.cache
+    assert cache.check_ollama("u").ok is False
+    clock[0] += 3
+    assert cache.check_ollama("u").ok is True
+    clock[0] += 20
+    assert cache.check_ollama("u").ok is True and len(checks) == 2
+
+
+# ---------------------------------------------------------------- .env, key, one question at a time
+
+
+def test_a_key_added_or_corrected_in_env_is_used_without_a_restart(client, monkeypatch, tmp_path):
+    seen = []
+
+    class KeyedCopilot(FakeCopilot):
+        def __init__(self, settings):
+            super().__init__(settings)
+            self.key = os.getenv("TEST_LLM_API_KEY", "")  # read once, like the real client of the API
+
+        def ask(self, question):
+            seen.append(self.key)
+            return super().ask(question)
+
+    env = tmp_path / ".env"
+    monkeypatch.delenv("TEST_LLM_API_KEY")
+    monkeypatch.delenv("PYTHON_DOTENV_DISABLED", raising=False)
+    monkeypatch.setattr(copilot, "make_copilot", KeyedCopilot)
+    monkeypatch.setattr(server, "find_dotenv", lambda: str(env))
+    page = TestClient(server.create_app(), base_url="http://127.0.0.1:8000")
+    try:
+        for content in ("", "TEST_LLM_API_KEY=first\n", "TEST_LLM_API_KEY=second\n", ""):
+            env.write_text(content, encoding="utf-8")
+            page.post("/api/ask", json={"question": "Une question ?", "mode": "remote"})
+        assert seen == ["", "first", "second", ""]
+        assert len(page.app.state.cache._copilots) == 1  # the copilot of the old key is not kept (its reranker takes 2.3 GB)
+    finally:
+        os.environ.pop("TEST_LLM_API_KEY", None)
+
+
+def test_a_variable_set_in_the_terminal_wins_over_env(client, monkeypatch, tmp_path):
+    env = tmp_path / ".env"
+    env.write_text("TEST_LLM_API_KEY=from-file\n", encoding="utf-8")
+    monkeypatch.setattr(server, "find_dotenv", lambda: str(env))
+    client.get("/api/status?mode=remote")
+    assert os.environ["TEST_LLM_API_KEY"] == KEY
+
+
+def test_a_second_question_waits_for_the_first_one(client):
+    assert client.app.state.cache.asking.acquire(blocking=False)
+    res = client.post("/api/ask", json={"question": "Une question ?", "mode": "local"})
+    assert res.status_code == 409 and res.json()["title"] == "Une question est déjà en cours" and FakeCopilot.asked == []
+    client.app.state.cache.asking.release()
+    FakeCopilot.outcome = RuntimeError("boom")
+    client.post("/api/ask", json={"question": "Une question ?", "mode": "local"})
+    FakeCopilot.outcome = rag_answer("Oui [1].")
+    assert client.post("/api/ask", json={"question": "Une question ?", "mode": "local"}).json()["kind"] == "answer"  # freed after an error
+
+
+@pytest.mark.parametrize(("error", "mode", "offered"), [
+    (LLMError("Quota de l'API atteint."), "remote", True),
+    (EmbeddingError("Ollama ne répond pas."), "remote", False),  # the local mode needs Ollama too
+    (IndexNotReadyError("L'index est absent."), "remote", False),
+    (LLMError("Modèle absent."), "local", False),
+])
+def test_the_local_mode_is_offered_only_when_it_can_help(client, error, mode, offered):
+    FakeCopilot.outcome = error
+    assert client.post("/api/ask", json={"question": "Une question ?", "mode": mode}).json()["offer_local"] is offered
+
+
+def test_an_unreadable_request_gets_a_message_in_french(client):
+    res = client.post("/api/ask", content="{", headers={"Content-Type": "application/json"})
+    assert res.status_code == 422 and res.json()["title"] == "Demande illisible"
 
 
 @pytest.mark.parametrize(("mode", "caution"), [("local", "6 réponses sur 28 étaient justes et 6 dangereuses"), ("remote", "13 réponses sur 28 étaient justes et 1 dangereuse")])

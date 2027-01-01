@@ -49,6 +49,7 @@
     homePrivacy: document.getElementById("home-privacy"),
     homeReliability: document.getElementById("home-reliability"),
     homeChunkCount: document.getElementById("home-chunk-count"),
+    regGrid: document.getElementById("reg-grid"),
     examplesList: document.getElementById("examples-list"),
 
     waitQuestion: document.getElementById("wait-question"),
@@ -213,6 +214,12 @@
     });
   }
 
+  // A wrong setting in .env: nothing works before it is corrected, the home page stays hidden.
+  function isLocked() {
+    const { error } = modeControl.view();
+    return Boolean(error) && error.kind === "config_error";
+  }
+
   function renderMode(view) {
     const isRemote = view.mode === "remote";
     els.modeRemote.setAttribute("aria-pressed", String(isRemote));
@@ -228,6 +235,7 @@
       hideBanner();
       state.statusData = view.status;
       renderStatus(view.status);
+      if (els.viewHome.hidden && els.viewWait.hidden && els.viewResult.hidden) showView("home");
     } else {
       const checking = view.phase === "checking";
       els.homePrivacy.textContent = checking
@@ -243,15 +251,13 @@
 
   function renderModeFailure(error) {
     if (error && error.kind === "config_error") {
-      showBanner(error.title, error.message, { lockPage: true });
-      els.viewHome.hidden = true;
-      els.viewWait.hidden = true;
-      els.viewResult.hidden = true;
+      showView("none"); // also hides the floating dock and the citation popover
+      showBanner(error.title, error.message, { lockPage: true, offerRetry: true });
       return;
     }
     showBanner(
       (error && error.title) || "Le serveur local ne répond plus",
-      (error && error.message) || "Vérifiez que scripts\\app.py est toujours lancé dans votre terminal, puis réessayez.",
+      (error && error.message) || "Vérifiez que scripts/app.py est toujours lancé dans votre terminal, puis réessayez.",
       { offerRetry: true }
     );
   }
@@ -270,6 +276,13 @@
     els.questionInput.maxLength = data.max_question_chars || 600;
     updateCharCounter();
     els.reliabilityText.textContent = data.reliability;
+
+    els.regGrid.replaceChildren();
+    data.regulations.forEach((regulation) => {
+      const tile = el("div", "reg-tile");
+      tile.append(el("h3", "", regulation.name), el("p", "", regulation.detail));
+      els.regGrid.appendChild(tile);
+    });
 
     els.readinessList.replaceChildren();
     let allOk = true;
@@ -352,7 +365,8 @@
       active += 1;
       end += steps[active].seconds;
     }
-    els.waitStageLabel.textContent = `Étape probable, ${active + 1} sur ${steps.length} : ${steps[active].title}`;
+    const label = `Étape probable, ${active + 1} sur ${steps.length} : ${steps[active].title}`;
+    if (els.waitStageLabel.textContent !== label) els.waitStageLabel.textContent = label; // read aloud at each change only
     els.waitTimeline.querySelectorAll("li").forEach((li, idx) => {
       li.classList.toggle("is-done", idx < active);
       li.classList.toggle("is-now", idx === active);
@@ -398,7 +412,7 @@
       }
       if (data.kind === "error") {
         showView("home");
-        showBanner(data.title, data.message, { offerLocal: true });
+        showBanner(data.title, data.message, { offerLocal: Boolean(data.offer_local) });
         return;
       }
       if (data.kind === "answer") {
@@ -415,7 +429,7 @@
       showView("home");
       showBanner(
         "Le serveur local ne répond plus",
-        "Vérifiez que scripts\\app.py est toujours lancé dans votre terminal."
+        "Vérifiez que scripts/app.py est toujours lancé dans votre terminal."
       );
     }
   }
@@ -614,6 +628,8 @@
       tab.type = "button";
       tab.setAttribute("role", "tab");
       tab.dataset.tabSource = String(src.number);
+      tab.id = `tab-${src.number}`;
+      tab.setAttribute("aria-controls", "inspector-body");
       tab.addEventListener("click", () => selectSource(src.number, true));
       els.inspectorTabs.appendChild(tab);
     });
@@ -623,6 +639,8 @@
       allTab.type = "button";
       allTab.setAttribute("role", "tab");
       allTab.dataset.tabSource = "all";
+      allTab.id = "tab-all";
+      allTab.setAttribute("aria-controls", "inspector-body");
       allTab.addEventListener("click", () => selectSource("all", false));
       els.inspectorTabs.appendChild(allTab);
     }
@@ -654,8 +672,9 @@
           if (ex.folded) {
             const details = el("details", "law-quote-fold");
             const summary = el("summary");
-            summary.append(document.createTextNode(`« ${ex.preview} » […]`));
-            summary.appendChild(el("span", "fold-cta", `Lire l'extrait entier (${ex.word_count} mots)`));
+            summary.appendChild(el("span", "fold-preview", `« ${ex.preview} […] »`));
+            summary.appendChild(el("span", "fold-cta fold-open", `Lire l'extrait entier (${ex.word_count} mots)`));
+            summary.appendChild(el("span", "fold-cta fold-close", "Replier l'extrait"));
             details.appendChild(summary);
             details.appendChild(el("blockquote", "law-quote", `« ${ex.text} »`));
             section.appendChild(details);
@@ -686,8 +705,12 @@
 
     // Update tabs
     els.inspectorTabs.querySelectorAll(".inspector-tab").forEach((tab) => {
-      tab.setAttribute("aria-selected", String(tab.dataset.tabSource === String(target)));
+      const selected = tab.dataset.tabSource === String(target);
+      tab.setAttribute("aria-selected", String(selected));
+      tab.tabIndex = selected ? 0 : -1; // Tab enters the list once, then the arrows move inside it
     });
+    els.inspectorBody.setAttribute("aria-labelledby", `tab-${target}`);
+    els.inspectorBody.scrollTop = 0;
 
     // Render body
     els.inspectorBody.replaceChildren();
@@ -837,7 +860,10 @@
     document.body.classList.toggle("dock-visible", shouldShow);
   }
 
-  window.addEventListener("scroll", updateBottomDockVisibility, { passive: true });
+  window.addEventListener("scroll", () => {
+    updateBottomDockVisibility();
+    hideCitePopover(); // it is placed on the screen, not in the text
+  }, { passive: true });
 
   /* ------------------------------------------------------------
    * Status popover helpers & events
@@ -855,7 +881,7 @@
 
   els.brandHome.addEventListener("click", (ev) => {
     ev.preventDefault();
-    if (!state.busy) showView("home");
+    if (!state.busy && !isLocked()) showView("home");
   });
   els.modeRemote.addEventListener("click", () => switchMode("remote"));
   els.modeLocal.addEventListener("click", () => switchMode("local"));
@@ -906,6 +932,18 @@
     updateCharCounter();
     showView("home");
     els.questionInput.focus();
+  });
+
+  els.inspectorTabs.addEventListener("keydown", (ev) => {
+    const tabs = [...els.inspectorTabs.querySelectorAll(".inspector-tab")];
+    const at = tabs.indexOf(document.activeElement);
+    const next = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: tabs.length - 1 }[ev.key];
+    if (at < 0 || next === undefined) return;
+    ev.preventDefault();
+    const tab = tabs[(next + tabs.length) % tabs.length];
+    const source = tab.dataset.tabSource;
+    selectSource(source === "all" ? "all" : Number(source), false);
+    tab.focus();
   });
 
   els.btnPrevSource.addEventListener("click", () => {
