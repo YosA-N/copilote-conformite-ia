@@ -183,7 +183,7 @@ def test_every_entry_point_refuses_personal_data(send):
 
 def test_the_real_api_client_opens_no_connection_when_the_check_fails(monkeypatch):
     opened = []
-    monkeypatch.setattr(llm.urllib.request, "urlopen", lambda *args, **kwargs: opened.append(args))
+    monkeypatch.setattr(llm, "open_url", lambda *args, **kwargs: opened.append(args))
     monkeypatch.setattr(privacy, "personal_data_found", broken_check)
     monkeypatch.setenv("FAKE_KEY_FOR_TESTS", "not-a-real-key")
     model = OpenAICompatibleChatModel("https://api.example.org/v1", "big-model", "FAKE_KEY_FOR_TESTS")

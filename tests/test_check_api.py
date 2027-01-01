@@ -59,7 +59,7 @@ def run(monkeypatch, outcomes: list, argv: list[str]) -> list:
             raise outcome
         return outcome
 
-    monkeypatch.setattr(llm.urllib.request, "urlopen", fake_urlopen)
+    monkeypatch.setattr(llm, "open_url", fake_urlopen)
     monkeypatch.setattr("sys.argv", ["check_api.py", *argv])
     return requests
 

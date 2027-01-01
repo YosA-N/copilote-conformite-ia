@@ -8,7 +8,6 @@ Two backends share the attributes and the generate() method of ChatModel:
 """
 
 import http.client
-import ipaddress
 import json
 import os
 import re
@@ -22,6 +21,7 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from compliance_copilot.config import LLM_BACKENDS, Settings
+from compliance_copilot.net import on_this_computer, open_url, safe_for_a_key, web_address
 
 OUT_OF_MEMORY = re.compile(r"out of memory|unable to allocate|cudamalloc|more system memory", re.IGNORECASE)
 RETRYABLE_STATUS = {429, 500, 502, 503, 504}  # rate limit or a passing server error: wait, then try again
@@ -61,15 +61,6 @@ class ChatModel(Protocol):
         should_stop is checked after each streamed piece (a backend that does not stream ignores it); max_tokens
         replaces the model's limit for this call only. A last message from the assistant is continued (prefill)."""
         ...
-
-
-def on_this_computer(url: str) -> bool:
-    """True when the address is this computer itself (localhost, 127.x.x.x, ::1): what is sent there does not leave it."""
-    host = (urllib.parse.urlparse(url).hostname or "").rstrip(".")
-    try:
-        return ipaddress.ip_address(host).is_loopback
-    except ValueError:
-        return host == "localhost" or host.endswith(".localhost")
 
 
 class LLMError(RuntimeError):
@@ -132,6 +123,9 @@ class OllamaChatModel:
 
     def generate(self, messages: list[dict], on_text: Callable[[str], None] | None = None,
                  should_stop: StopCheck | None = None, max_tokens: int | None = None) -> Generation:
+        if not web_address(self.base_url):
+            raise LLMError(f"Adresse d'Ollama refusée : {self.base_url}. Corrigez OLLAMA_BASE_URL dans le fichier .env "
+                           "(par défaut : http://localhost:11434).")
         request = urllib.request.Request(
             f"{self.base_url}/api/chat",
             data=json.dumps(self._request_body(messages, max_tokens)).encode("utf-8"),
@@ -142,7 +136,7 @@ class OllamaChatModel:
         stopped = False
         start = first_piece = time.perf_counter()
         try:
-            with urllib.request.urlopen(request, timeout=self.timeout) as response:
+            with open_url(request, timeout=self.timeout) as response:
                 for line in response:  # one JSON object per line while the answer is written
                     if not line.strip():
                         continue
@@ -239,6 +233,9 @@ class OpenAICompatibleChatModel:
         return text.replace(self._api_key, "***") if self._api_key else text
 
     def _explain(self, status: int, detail: str) -> str:
+        if 300 <= status < 400:
+            return (f"L'API {self.base_url} renvoie vers une autre adresse : la question n'y a pas été envoyée. "
+                    "Vérifiez LLM_API_BASE_URL dans le fichier .env.")
         if status in (401, 403):
             return (f"Clé refusée par l'API (HTTP {status}) : vérifiez {self.api_key_env} dans le fichier .env, "
                     f"ou revenez au mode local avec {LOCAL_MODE}.")
@@ -260,21 +257,19 @@ class OpenAICompatibleChatModel:
         if not re.fullmatch(r"[\x21-\x7e]+", self._api_key):  # else Python itself would show the key in its error message
             raise LLMError(f"Clé mal copiée : la valeur de {self.api_key_env} dans le fichier .env contient un espace, un retour à la "
                            "ligne ou un caractère accentué. Recopiez-la en une seule fois.")
-        if not self.base_url.startswith("https://") and not on_this_computer(self.base_url):
-            raise LLMError(f"Adresse refusée : {self.base_url} n'est pas en https, la clé et la question partiraient en clair. "
-                           "Corrigez LLM_API_BASE_URL dans le fichier .env.")
+        if not safe_for_a_key(self.base_url):
+            raise LLMError(f"Adresse refusée : {self.base_url}. Il faut une adresse en https, sinon la clé et la question "
+                           "partiraient en clair. Corrigez LLM_API_BASE_URL dans le fichier .env.")
 
     def _request(self, path: str, body: bytes | None = None) -> urllib.request.Request:
-        """A request that holds the key; "unredirected": urllib never sends the key again to another address."""
+        """A request that holds the key. open_url follows no redirection; "unredirected" keeps the key out of any, even so."""
         request = urllib.request.Request(f"{self.base_url}{path}", data=body,
                                          headers={"Content-Type": "application/json", "User-Agent": USER_AGENT})
         request.add_unredirected_header("Authorization", f"Bearer {self._api_key}")
         return request
 
-    def _read_json(self, response, request: urllib.request.Request) -> dict:
-        """The JSON object of the answer; LLMError if it comes from another address or cannot be read."""
-        if getattr(response, "url", None) not in (None, request.full_url):
-            raise LLMError(f"L'API {self.base_url} a renvoyé vers une autre adresse : réponse ignorée. Vérifiez LLM_API_BASE_URL.")
+    def _read_json(self, response) -> dict:
+        """The JSON object of the answer; LLMError if it cannot be read."""
         try:
             data = json.load(response)
         except ValueError:
@@ -288,8 +283,8 @@ class OpenAICompatibleChatModel:
         self._require_key()
         request = self._request("/models")
         try:
-            with urllib.request.urlopen(request, timeout=self.timeout) as response:
-                data = self._read_json(response, request)
+            with open_url(request, timeout=self.timeout) as response:
+                data = self._read_json(response)
         except urllib.error.HTTPError as error:
             detail = error.read().decode("utf-8", errors="replace")[:300]
             if error.code == 404:
@@ -312,8 +307,8 @@ class OpenAICompatibleChatModel:
             request = self._request("/chat/completions", body)
             start = time.perf_counter()
             try:
-                with urllib.request.urlopen(request, timeout=self.timeout) as response:
-                    data = self._read_json(response, request)
+                with open_url(request, timeout=self.timeout) as response:
+                    data = self._read_json(response)
                     self.rate_limits = {k.lower(): v for k, v in response.headers.items() if k.lower().startswith("x-ratelimit")}
                 seconds = time.perf_counter() - start
                 break
@@ -338,12 +333,14 @@ class OpenAICompatibleChatModel:
         try:
             choice = data["choices"][0]
             message = choice.get("message") or {}
+            text = message.get("content") or ""
+            if not isinstance(text, str):
+                raise TypeError("content is not a text")
         except (KeyError, IndexError, TypeError, AttributeError):
             raise LLMError(f"L'API {self.base_url} a renvoyé une réponse sans texte. Relancez plus tard.") from None
-        text = message.get("content") or ""
         if on_text and text:
             on_text(text)
-        usage = data.get("usage") or {}
+        usage = data.get("usage") if isinstance(data.get("usage"), dict) else {}
         self.last_usage = usage
         completion_tokens = usage.get("completion_tokens", 0)
         writing_seconds = usage.get("completion_time") or seconds  # Groq gives the writing time itself

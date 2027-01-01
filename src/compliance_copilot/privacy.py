@@ -107,6 +107,11 @@ def refusal_message(kinds: list[str], provider: str) -> str:
 
 def check_failure_message(provider: str) -> str:
     """The check failed: what happened and what to do; the question is never repeated."""
+    if provider.startswith("Ollama"):
+        return (
+            f"Le contrôle des données personnelles n'a pas pu être fait : rien n'a été envoyé à {provider}, qui est un autre "
+            "ordinateur. Réessayez, ou lancez Ollama sur cet ordinateur (OLLAMA_BASE_URL=http://localhost:11434 dans .env)."
+        )
     return (
         f"Le contrôle des données personnelles n'a pas pu être fait : rien n'a été envoyé à {provider}. "
         "Réessayez, ou passez en mode local avec --backend ollama."

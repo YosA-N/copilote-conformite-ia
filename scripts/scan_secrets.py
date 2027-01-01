@@ -65,7 +65,7 @@ def main(argv: list[str] | None = None) -> int:
         problems.append(".env est suivi par Git : retirez-le avec « git rm --cached .env »")
 
     values = secret_values(ROOT / ".env")
-    listing = git("-c", "core.quotepath=off", "ls-files") if args.all else git("diff", "--cached", "--name-only", "--diff-filter=ACMRT")
+    listing = git("-c", "core.quotepath=off", "ls-files") if args.all else git("-c", "core.quotepath=off", "diff", "--cached", "--name-only", "--diff-filter=ACMRT")
     if listing.returncode != 0:
         problems.append("la liste des fichiers n'a pas pu être lue avec Git")
     names = [name for name in listing.stdout.splitlines() if name]

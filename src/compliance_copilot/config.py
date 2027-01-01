@@ -6,6 +6,8 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
+from compliance_copilot.net import on_this_computer
+
 DEFAULT_OLLAMA_BASE_URL = "http://localhost:11434"
 DEFAULT_API_BASE_URL = "https://api.groq.com/openai/v1"  # remote mode (optional): the copilot stays local by default
 DEFAULT_API_MODEL = "qwen/qwen3.8-27b"  # remote model retained in session 7 (eval/results_v3.md); preview at Groq
@@ -56,6 +58,11 @@ class Settings:
     def remote(self) -> bool:
         """True when the answers are written by a remote API, not by the local Ollama server."""
         return self.llm_backend != "ollama"
+
+    @property
+    def ollama_elsewhere(self) -> bool:
+        """True when Ollama runs on another computer: the question is then sent there, even in local mode."""
+        return not on_this_computer(self.ollama_base_url)
 
     @property
     def search_rerank(self) -> bool:

@@ -153,3 +153,13 @@ def test_overrides_touch_only_the_model_of_the_chosen_mode():
     local = ask.apply_overrides(REMOTE, "ollama", "ministral-3:3b")
     assert local.llm_model == "ministral-3:3b" and local.llm_api_model == REMOTE.llm_api_model
     assert ask.apply_overrides(LOCAL, None, "ministral-3:3b").llm_model == "ministral-3:3b"
+
+
+def test_ollama_on_another_computer_is_announced_and_never_signed_as_local():
+    elsewhere = dataclasses.replace(LOCAL, ollama_base_url="http://192.168.1.50:11434")
+    both = dataclasses.replace(elsewhere, llm_backend="openai")
+
+    assert "192.168.1.50" in ask.remote_notice(elsewhere) and "aucune donnée personnelle" in ask.remote_notice(elsewhere)
+    assert "sans sortie" not in ask.signature(elsewhere) and "autre ordinateur" in ask.signature(elsewhere)
+    assert "192.168.1.50" in ask.remote_notice(both)  # the search also sends the question to that computer
+    assert "sans sortie de votre ordinateur" in ask.signature(LOCAL)

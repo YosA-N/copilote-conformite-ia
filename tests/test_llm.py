@@ -39,7 +39,7 @@ def sent_bodies(monkeypatch) -> list[dict]:
         bodies.append(json.loads(request.data))
         return streamed({"message": {"content": "Bon"}, "done": False}, {"message": {"content": "jour [1]"}, "done": False}, END)
 
-    monkeypatch.setattr(llm.urllib.request, "urlopen", fake_urlopen)
+    monkeypatch.setattr(llm, "open_url", fake_urlopen)
     return bodies
 
 
@@ -47,7 +47,7 @@ def fail_with(monkeypatch, error: Exception) -> None:
     def fake_urlopen(request, timeout):
         raise error
 
-    monkeypatch.setattr(llm.urllib.request, "urlopen", fake_urlopen)
+    monkeypatch.setattr(llm, "open_url", fake_urlopen)
 
 
 def http_error(code: int, message: str) -> urllib.error.HTTPError:
@@ -78,7 +78,7 @@ def test_empty_num_gpu_lets_ollama_decide(sent_bodies):
 
 
 def test_answer_stopped_by_the_length_limit_is_marked_as_truncated(monkeypatch):
-    monkeypatch.setattr(llm.urllib.request, "urlopen", lambda request, timeout: streamed({**END, "done_reason": "length"}))
+    monkeypatch.setattr(llm, "open_url", lambda request, timeout: streamed({**END, "done_reason": "length"}))
 
     assert OllamaChatModel(BASE_URL, "ministral-3:3b").generate(MESSAGES).truncated is True
 
@@ -86,7 +86,7 @@ def test_answer_stopped_by_the_length_limit_is_marked_as_truncated(monkeypatch):
 def test_caller_can_stop_the_stream_and_the_pieces_are_counted(monkeypatch):
     pieces = [{"message": {"content": word}, "done": False} for word in ("EXTRAITS", " :", " - [1]", " « long")]
     response = streamed(*pieces, END)
-    monkeypatch.setattr(llm.urllib.request, "urlopen", lambda request, timeout: response)
+    monkeypatch.setattr(llm, "open_url", lambda request, timeout: response)
     shown, checked = [], []
 
     def stop_after_three(text, count):
@@ -185,7 +185,7 @@ def answer_in_turn(monkeypatch, *outcomes) -> list:
             raise outcome
         return outcome
 
-    monkeypatch.setattr(llm.urllib.request, "urlopen", fake_urlopen)
+    monkeypatch.setattr(llm, "open_url", fake_urlopen)
     return requests
 
 
@@ -366,8 +366,8 @@ def test_default_reasoning_effort_is_none_for_qwen3_only(monkeypatch):
 
 def test_error_sent_in_the_middle_of_the_stream(monkeypatch):
     monkeypatch.setattr(
-        llm.urllib.request,
-        "urlopen",
+        llm,
+        "open_url",
         lambda request, timeout: streamed({"message": {"content": "Oui"}, "done": False}, {"error": "unable to allocate CUDA0 buffer"}),
     )
 
@@ -397,16 +397,6 @@ def test_the_key_never_follows_a_redirect_to_another_address(monkeypatch, api_mo
         assert followed is not None and followed.get_header("Authorization") is None  # not to the other address
 
 
-def test_an_answer_that_comes_from_another_address_is_ignored(monkeypatch, api_model):
-    model, _ = api_model
-    response = FakeAPIResponse(api_answer())
-    response.url = "https://other.example/v1/chat/completions"
-    answer_in_turn(monkeypatch, response)
-
-    with pytest.raises(LLMError, match="autre adresse"):
-        model.generate(MESSAGES)
-
-
 @pytest.mark.parametrize("key", ["first-half\nsecond-half", "first-half second-half", "clé-accentuée"])
 def test_a_badly_copied_key_is_reported_without_being_shown(monkeypatch, key):
     """With a line break in the key, http.client raises an error that contains the whole key."""
@@ -428,7 +418,8 @@ def test_the_key_is_never_sent_in_clear_except_to_this_computer(monkeypatch):
     assert OpenAICompatibleChatModel("http://localhost:8000/v1", "big-model", KEY_ENV).generate(MESSAGES).text == "Bonjour [1]"
 
 
-@pytest.mark.parametrize("body", [b"", b"<html>proxy</html>", b"[]", b"{}", b'{"choices": []}', b'{"choices": null}', b'{"choices": ["x"]}'])
+@pytest.mark.parametrize("body", [b"", b"<html>proxy</html>", b"[]", b"{}", b'{"choices": []}', b'{"choices": null}', b'{"choices": ["x"]}',
+                                  b'{"choices": [{"message": "hello"}]}', b'{"choices": [{"message": {"content": [{"text": "hello"}]}}]}'])
 def test_an_unreadable_answer_is_a_clear_error(monkeypatch, api_model, body):
     model, _ = api_model
     response = FakeAPIResponse({})
@@ -459,3 +450,11 @@ def test_ollama_is_local_only_on_this_computer(url, local):
     assert llm.on_this_computer(url) is local
     model = OllamaChatModel(url, "qwen3:4b-instruct")
     assert model.remote is not local and (model.provider == "Ollama") is local
+
+
+def test_statistics_of_the_wrong_shape_do_not_lose_the_answer(monkeypatch, api_model):
+    model, _ = api_model
+    answer_in_turn(monkeypatch, FakeAPIResponse({**api_answer(), "usage": "unknown"}))
+
+    generation = model.generate(MESSAGES)
+    assert generation.text == "Bonjour [1]" and generation.completion_tokens == 0
