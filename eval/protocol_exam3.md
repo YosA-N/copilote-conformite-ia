@@ -1,6 +1,6 @@
 # Protocole de l'examen 3 (écrit le 27/12/2026, avant toute passe)
 
-**État : préparé, pas lancé.** Aucune question de l'examen 3 n'a été lue pour écrire ce protocole, et aucune requête n'a été envoyée à Groq. L'auteur décide de la date.
+**État au 28/12/2026 : questions remises, examen en cours** (voir la section 8 et [`results_v11.md`](results_v11.md)). Aucune question de l'examen 3 n'avait été lue pour écrire les sections 1 à 7.
 
 ## 1. Ce que l'examen mesure
 
@@ -109,3 +109,12 @@ Les verdicts sont enregistrés dans `eval/reviews/exam3_remote_1.jsonl` à `_3.j
 **Comparaison avec l'examen 2** (13,3 / 2,0 / 11,7 / 1,0 en mode distant) : à titre indicatif seulement, car les questions sont différentes.
 
 Tous les résultats sont publiés, même mauvais. Une fois relues, les questions de l'examen 3 deviennent des questions connues : elles ne pourront plus servir d'examen.
+
+## 8. Ajouts du 28/12/2026, avant la première passe
+
+Les sections 1 à 7 ne changent pas. Ce qui s'ajoute, à la demande de l'auteur :
+
+- **Validation après la passe.** Les articles attendus et le classement (section 4, points 3 et 4) sont **fixés par Claude Code, relus par l'auteur après la passe**. Ils sont commités avant la première passe et ne changent plus.
+- **Limite.** Le relecteur IA avait vu les questions le 28/11/2026. Il a ensuite conseillé le juge par extrait et la recherche exacte, qui font partie de la configuration mesurée.
+- **Rythme.** Une passe suit l'autre dès que le quota de Groq le permet ; sinon, reprise plus tard avec `--resume`.
+- **Pendant les 3 passes** : aucun verdict juridique de Claude Code, et les PR nº 26 et nº 28, qui changent le code mesuré, ne sont pas fusionnées.
