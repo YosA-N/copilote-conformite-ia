@@ -35,6 +35,7 @@ class FakeEmbedder:
     """
 
     DIMENSIONS = 256
+    remote = False
 
     def __init__(self, model: str = "fake-embedder"):
         self.model = model

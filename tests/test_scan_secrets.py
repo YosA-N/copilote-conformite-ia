@@ -20,6 +20,12 @@ def test_key_shapes_are_found():
     assert "affectation d'une clé" in scan_secrets.find_secrets('api_key = "' + "q" * 24 + '"', [])
 
 
+def test_other_common_secrets_are_found():
+    for prefix, kind in [("ghp_", "jeton GitHub"), ("github_pat_", "jeton GitHub"), ("hf_", "jeton Hugging Face")]:
+        assert kind in scan_secrets.find_secrets(f"value {prefix}{'A1b2' * 10}", [])
+    assert "clé privée" in scan_secrets.find_secrets("-----BEGIN " + "OPENSSH PRIVATE KEY-----", [])
+
+
 def test_values_of_secret_variables_of_env_are_found_without_being_returned(tmp_path):
     secret = "my-own-" + "s3cr3t" * 4
     env = tmp_path / ".env"
@@ -74,3 +80,19 @@ def test_a_file_that_cannot_be_read_blocks_the_scan(monkeypatch, capsys):
     monkeypatch.setattr(scan_secrets, "secret_values", lambda path: [])
 
     assert scan_secrets.main(["--all"]) == 1 and "file.py : illisible" in capsys.readouterr().out
+
+
+def test_a_staged_file_with_an_accent_in_its_name_is_read(monkeypatch, capsys):
+    """Without core.quotepath=off, Git writes « cl\\303\\251.py »: the file could not be read."""
+    def fake_git(*args):
+        if "--error-unmatch" in args:
+            return SimpleNamespace(stdout="", returncode=1)
+        if "diff" in args:
+            return SimpleNamespace(stdout="clé.py\n" if "core.quotepath=off" in args else '"cl\\303\\251.py"\n', returncode=0)
+        known = args[-1].endswith("clé.py")
+        return SimpleNamespace(stdout=f"key: {GROQ_LIKE}" if known else "", returncode=0 if known else 128)
+
+    monkeypatch.setattr(scan_secrets, "git", fake_git)
+    monkeypatch.setattr(scan_secrets, "secret_values", lambda path: [])
+    assert scan_secrets.main([]) == 1
+    assert "clé Groq" in capsys.readouterr().out

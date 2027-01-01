@@ -2,7 +2,7 @@
 
 Revue faite par Claude Code, sans expert humain. Elle porte sur la clé, l'injection dans la question, l'affichage et les dépendances. Tous les essais ont été faits sur l'ordinateur, avec une fausse clé.
 
-**En bref** : aucune clé n'a fuité et aucun défaut grave n'a été trouvé. Six défauts mineurs sont dans le code mesuré par l'examen 3 : leur correction attend la fin de l'examen.
+**En bref** : aucune clé n'a fuité et aucun défaut grave n'a été trouvé. Onze défauts mineurs ont été trouvés et corrigés : sept par cette revue, quatre par un second audit le 01/01/2027.
 
 ## Ce qui tient
 
@@ -19,15 +19,21 @@ Revue faite par Claude Code, sans expert humain. Elle porte sur la clé, l'injec
 
 | | Défaut | Quand cela arrive | Gravité | État |
 |---|---|---|---|---|
-| 1 | Si l'API répond par une redirection, Python renvoie **la clé** à l'autre site | API piratée, ou mauvaise adresse dans `.env` | moyenne | correction prête, après l'examen 3 |
-| 2 | Une adresse d'API en `http://` est acceptée : clé et question partent en clair | mauvaise adresse dans `.env` | moyenne | correction prête, après l'examen 3 |
-| 3 | Une clé coupée par un retour à la ligne apparaît dans le message d'erreur du terminal | clé mal collée dans `.env` | faible | correction prête, après l'examen 3 |
-| 4 | Si Ollama tourne sur un autre ordinateur, le mode reste dit « local » et le contrôle des données personnelles ne s'applique pas | `OLLAMA_BASE_URL` changée | faible | correction prête, après l'examen 3 |
-| 5 | Des écritures courantes échappent au contrôle des données personnelles : `+33 (0)6…`, `06/12/…`, IBAN en minuscules | mode distant | faible | correction prête, après l'examen 3 |
-| 6 | Une réponse illisible de l'API arrête le script avec une erreur technique | panne de l'API | faible | correction prête, après l'examen 3 |
+| 1 | Si l'API répond par une redirection, Python renvoie **la clé** à l'autre site | API piratée, ou mauvaise adresse dans `.env` | moyenne | **corrigé** |
+| 2 | Une adresse d'API en `http://` est acceptée : clé et question partent en clair | mauvaise adresse dans `.env` | moyenne | **corrigé** |
+| 3 | Une clé coupée par un retour à la ligne apparaît dans le message d'erreur du terminal | clé mal collée dans `.env` | faible | **corrigé** |
+| 4 | Si Ollama tourne sur un autre ordinateur, le mode reste dit « local » et le contrôle des données personnelles ne s'applique pas | `OLLAMA_BASE_URL` changée | faible | **corrigé** |
+| 5 | Des écritures courantes échappent au contrôle des données personnelles : `+33 (0)6…`, `06/12/…`, IBAN en minuscules | mode distant | faible | **corrigé** |
+| 6 | Une réponse illisible de l'API arrête le script avec une erreur technique | panne de l'API | faible | **corrigé** |
 | 7 | Une copie comme `.env.bak` n'était pas ignorée par Git | copie faite à la main | moyenne | **corrigé** |
+| 8 | Une redirection était suivie par une requête vide vers l'autre site (sans la question, ni la clé) | API piratée, ou mauvaise adresse dans `.env` | faible | **corrigé** : aucune redirection n'est suivie |
+| 9 | Une adresse `file://` était acceptée pour l'API et pour Ollama | mauvaise adresse dans `.env` | faible | **corrigé** |
+| 10 | Avec Ollama sur un autre ordinateur, `ask.py` signait encore « sans sortie de votre ordinateur », et `search.py` envoyait la question sans contrôle | `OLLAMA_BASE_URL` changée | moyenne | **corrigé** |
+| 11 | Un fichier préparé pour un commit, avec un accent dans son nom, n'était pas lu par `scan_secrets.py` | nom de fichier accentué | faible | **corrigé** |
 
-Les défauts 1 à 6 sont dans `src/`. Les corriger tout de suite changerait le code mesuré par l'examen 3. En attendant, avec les réglages d'origine (Groq en `https`, Ollama sur l'ordinateur), les défauts 2 et 4 ne se produisent pas.
+Les défauts 1 à 6 étaient dans `src/`. Leur correction a attendu la fin de l'examen 3, pour ne pas changer le code mesuré. Le contrôle des données personnelles élargi ne refuse aucune des questions des évaluations passées (`tests/test_privacy.py`).
+
+Les règles d'adresse sont au même endroit pour l'API, Ollama et les embeddings (`net.py`, `tests/test_net.py`). Avec les réglages d'origine, ce qui est envoyé aux modèles n'a pas changé : requêtes comparées à celles du code d'avant, identiques.
 
 ## Dépendances
 

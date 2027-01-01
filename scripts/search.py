@@ -13,6 +13,7 @@ from compliance_copilot.config import INDEX_DIR, load_settings
 from compliance_copilot.embeddings import EmbeddingError, make_embedder
 from compliance_copilot.index import IndexNotReadyError, SearchResult, search
 from compliance_copilot.llm import LLMError, make_chat_model
+from compliance_copilot.privacy import PersonalDataError
 from compliance_copilot.rerank import RerankerError, make_reranker, resolve_search
 from compliance_copilot.rewrite import rewrite_terms
 
@@ -53,6 +54,9 @@ def main() -> int:
             max_per_article=settings.search_max_per_article, first_paragraph=settings.search_first_paragraph,
             reranker=make_reranker(settings), rerank_candidates=settings.search_rerank_candidates, extra_terms=terms,
         )
+    except PersonalDataError as refusal:  # raised before the question is sent to another computer
+        print(f"[REFUS] {refusal}")
+        return 2
     except (IndexNotReadyError, EmbeddingError, RerankerError, LLMError) as error:
         print(f"[ERREUR] {error}")
         return 1

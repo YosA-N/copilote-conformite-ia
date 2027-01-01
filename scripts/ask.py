@@ -14,6 +14,7 @@ Usage, from the repository root:
 import argparse
 import dataclasses
 import sys
+import urllib.parse
 
 from compliance_copilot.config import INDEX_DIR, LLM_BACKENDS, Settings, load_settings
 from compliance_copilot.embeddings import EmbeddingError, make_embedder
@@ -28,10 +29,21 @@ def write_now(text: str) -> None:
     print(text, end="", flush=True)
 
 
+def ollama_host(settings: Settings) -> str:
+    return urllib.parse.urlparse(settings.ollama_base_url).hostname or settings.ollama_base_url
+
+
 def remote_notice(settings: Settings) -> str:
+    """What leaves this computer, and to whom; to show when settings.remote or settings.ollama_elsewhere."""
+    if not settings.remote:
+        return (
+            f"Ollama tourne sur un autre ordinateur ({ollama_host(settings)}) : votre question et les extraits de loi lui sont envoyés. "
+            "N'y mettez aucune donnée personnelle."
+        )
     return (
         f"Mode distant : votre question et les extraits de loi sont envoyés à {provider_name(settings.llm_api_base_url)} "
         f"({settings.generation_model}). N'y mettez aucune donnée personnelle."
+        + (f" La question est aussi envoyée à {ollama_host(settings)}, où tourne Ollama." if settings.ollama_elsewhere else "")
     )
 
 
@@ -39,6 +51,8 @@ def signature(settings: Settings) -> str:
     """Who wrote the answer, shown under every answer."""
     if settings.remote:
         return f"Réponse rédigée par {settings.generation_model}, modèle distant servi par {provider_name(settings.llm_api_base_url)}."
+    if settings.ollama_elsewhere:
+        return f"Réponse rédigée par {settings.generation_model}, avec Ollama sur un autre ordinateur ({ollama_host(settings)})."
     return f"Réponse rédigée par {settings.generation_model}, modèle local (Ollama), sans sortie de votre ordinateur."
 
 
@@ -71,7 +85,7 @@ def main() -> int:
     except (EmbeddingError, LLMError) as error:
         print(f"[ERREUR] {error}")
         return 1
-    if settings.remote:
+    if settings.remote or settings.ollama_elsewhere:
         print(f"⚠️  {remote_notice(settings)}\n")
     print(f"Question : {question}\n")
     print("Réponse :" + (" (affichée après le contrôle de pertinence)" if settings.answer_judge != "off" else ""))
