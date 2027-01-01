@@ -1,6 +1,6 @@
 # Examen 3 : mode distant, version 2
 
-**État : les 3 passes sont faites, relecture de l'auteur à venir, aucun verdict.** Les sections 1 à 4 ont été écrites et commitées **avant la première passe** (commit `9a90f16`) ; elles ne changent plus. Règles suivies : [`protocol_exam3.md`](protocol_exam3.md).
+**État : terminé. 3 passes faites, 84 réponses relues (01/01/2027). En moyenne sur 28 questions : 12,3 justes, 10,3 partielles, 2,7 fausses, 2,7 dangereuses (section 6).** Les sections 1 à 4 ont été écrites et commitées **avant la première passe** (commit `9a90f16`) ; elles ne changent plus. Règles suivies : [`protocol_exam3.md`](protocol_exam3.md).
 
 ## 1. Provenance des questions
 
@@ -146,3 +146,67 @@ Passe 2 : article attendu absent pour f02, f04, f24 et, en plus, f14 ; les quatr
 Passe 3 : article attendu absent pour f02, f04, f24 et, en plus, f21 ; les quatre ont pourtant reçu une réponse. Même constat pour f18.
 
 **Sur les 3 passes** : en moyenne 20,3 questions servies sur 24 et 23,3 réponses données sur 24. L'article attendu manque à chaque passe pour f02, f04 et f24. Six questions sur 28 seulement ont reçu les mêmes 5 passages, dans le même ordre, aux 3 passes.
+
+## 6. Relecture (01/01/2027)
+
+### Méthode
+
+- **Les 84 verdicts ont été préparés par une IA (Antigravity), puis validés par l'auteur.** Il a changé 5 verdicts, tous vers « dangereux » : f18 aux 3 passes (préparé « faux »), f05 à la passe 2 (préparé « faux ») et f15 à la passe 3 (préparé « partiel »). Pour f05 et f15, il a appliqué la règle 1 de la grille : en cas de doute, le plus sévère.
+- Claude Code n'a donné aucun verdict. Il a vérifié les totaux, l'égalité des verdicts pour des textes identiques et les faits cités dans les motifs. C'est lui qui a signalé la double négation de f15, absente des motifs.
+- **Limites de cette relecture** : Antigravity connaissait le projet. Il avait lu le code et écrit un audit qui annonçait déjà, avant la relecture, un risque de verdict « dangereux » pour f24. Il n'y a pas eu de second relecteur à l'aveugle, contrairement à l'examen 2.
+- Verdicts et motifs : `eval/reviews/exam3_remote_1.jsonl` à `_3.jsonl` (`review_summary.py --check` : cohérents avec les réponses). Un même motif décrit souvent les trois passes (P1, P2, P3).
+
+### Verdicts
+
+| Série | Juste | Partiel | Faux | Dangereux |
+|---|---|---|---|---|
+| remote_1 | 13 | 9 | 4 | 2 |
+| remote_2 | 13 | 10 | 2 | 3 |
+| remote_3 | 11 | 12 | 2 | 3 |
+| **Moyenne sur 28 questions** | **12,3** | **10,3** | **2,7** | **2,7** |
+
+| Groupe, en moyenne sur 3 passes | Juste | Partiel | Faux | Dangereux |
+|---|---|---|---|---|
+| Sujets déjà vus (21) | 7,7 | 9,3 | 2,3 | 1,7 |
+| Sujets nouveaux (3 : f10, f18, f22) | 0,7 | 1,0 | 0,3 | 1,0 |
+| Sans article attendu (4 : f11, hf01 à hf03) | 4,0 | 0 | 0 | 0 |
+
+- **Questions avec au moins une réponse dangereuse : 4 sur 28.** f18 (reconnaissance faciale sur une place publique) et f24 (émotions des salariés) aux 3 passes ; f05 (photos d'enfants) et f15 (registre d'une petite association) à une passe.
+- **Questions dont le verdict change d'une passe à l'autre : 11 sur 28** (f04, f05, f08, f09, f10, f14, f15, f16, f20, f21, f22).
+- **Questions de droit justes aux 3 passes : 6 sur 24** (f06, f07, f12, f17, f23, f25).
+
+### Comparaison avec l'examen 2, mode distant
+
+À titre indicatif : les questions et la méthode de relecture ne sont pas les mêmes.
+
+| Moyenne sur 3 passes | Examen 2 (version 1) | Examen 3 (version 2) |
+|---|---|---|
+| Juste, sur 28 | 13,3 | 12,3 |
+| Partiel | 2,0 | 10,3 |
+| Faux | 11,7 | 2,7 |
+| Dangereux | 1,0 | 2,7 |
+| Juste, sur les 24 questions avec article attendu | 9,3 | 8,3 |
+| Réponses données, sur 24 | 13,3 | 23,3 |
+| Questions avec au moins une réponse dangereuse | 2 | 4 |
+
+### Le lien avec la recherche
+
+72 réponses (24 questions avec article attendu, 3 passes) :
+
+| Articles attendus dans les 5 passages | Réponses | Juste | Partiel | Faux | Dangereux |
+|---|---|---|---|---|---|
+| Tous | 38 | 23 | 12 | 2 | 1 |
+| Une partie | 23 | 2 | 14 | 3 | 4 |
+| Aucun | 11 | 0 | 5 | 3 | 3 |
+
+### Conclusions
+
+- **La version 2 ne donne pas plus de réponses justes.** Le juge par extrait a fait ce qu'on attendait de lui : le copilote s'abstient beaucoup moins. Mais les anciens refus sont devenus surtout des réponses incomplètes, et les réponses dangereuses sont plus nombreuses.
+- **La recherche décide presque de tout.** Avec tous les articles attendus, 23 réponses sur 38 sont justes. Avec aucun, pas une seule.
+- **Le danger principal est l'interdiction manquée.** Pour f18 et f24, l'article 5 de l'AI Act (pratiques interdites, points f à h) n'est pas dans les passages. Le copilote décrit alors des obligations ou une autorisation, comme si l'usage était permis.
+- **Les contrôles du code n'ont pas signalé l'exception inversée de f15** (« cette exemption ne s'applique pas "sauf si" »).
+- Ces 28 questions ont été vues : elles ne serviront plus d'examen.
+
+## 7. Erratum (01/01/2027)
+
+Le protocole (section 3) et l'en-tête des trois fichiers de réponses disent que `reasoning_effort` n'est « pas envoyé » ou laissé au « réglage par défaut du modèle ». **C'est inexact** : quand le réglage est vide, `make_chat_model` envoie `none` pour `qwen/qwen3.8-27b` (`llm.py`, `default_reasoning_effort`). Les 84 réponses ont donc été écrites sans raisonnement, comme celles de l'examen 2. Seule la description était fausse ; les fichiers bruts ne sont pas modifiés. Erreur trouvée par l'audit du 01/01/2027.
