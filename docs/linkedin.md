@@ -1,6 +1,6 @@
 # Deux brouillons de posts LinkedIn
 
-À relire et à adapter avant de publier. Rien n'a été publié. L'examen 3 est en cours : ne pas annoncer de chiffre avant la fin.
+À relire et à adapter avant de publier. Rien n'a été publié. L'examen 3 est terminé (01/01/2027) : vérifier les chiffres dans [resultats.md](resultats.md) avant de publier.
 
 ## Brouillon 1 : le projet
 
@@ -12,7 +12,7 @@ Image conseillée : `docs/images/page-web.jpg`.
 >
 > Ce que j'en retiens :
 > • Le plus difficile est de trouver le bon article. La rédaction vient après.
-> • Un petit modèle sur mon ordinateur n'est pas assez fiable : environ 6 réponses dangereuses sur 28 au dernier examen terminé.
+> • Un petit modèle sur mon ordinateur n'est pas assez fiable : environ 6 réponses dangereuses sur 28 à l'examen où je l'ai testé.
 > • Un modèle plus gros fait mieux, avec 1 réponse dangereuse sur 28 en moyenne. Il faut donc toujours vérifier l'article cité.
 >
 > Je débute en programmation. Le code a été écrit avec Claude Code. J'ai fixé les règles, pris les décisions et validé les relectures.
@@ -35,6 +35,6 @@ Image conseillée : `docs/images/page-web.jpg`.
 > 3. Chaque question est posée trois fois, car les réponses changent d'une fois à l'autre.
 > 4. Le critère de choix est écrit avant la mesure. Quatre idées d'amélioration ont été abandonnées de cette façon.
 >
-> Un troisième examen est en cours. Je publierai le résultat, même s'il est mauvais.
+> Un troisième examen vient de se terminer. La nouvelle version refuse beaucoup moins de répondre, mais elle ne donne pas plus de réponses justes, et elle en donne plus de dangereuses. Je publie ce résultat quand même : il montre où travailler ensuite.
 >
 > Le projet est un assistant open source sur le RGPD et l'AI Act, écrit avec l'aide de Claude Code : https://github.com/YosA-N/copilote-conformite-ia

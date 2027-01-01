@@ -13,12 +13,14 @@ Usage, from the repository root:
 """
 
 import argparse
+import dataclasses
 import json
 import sys
 from collections import Counter
 from pathlib import Path
 from statistics import median
 
+from compliance_copilot.cli import run
 from compliance_copilot.config import EVAL_DIR, INDEX_DIR, PROCESSED_DIR, load_settings
 from compliance_copilot.embeddings import EmbeddingError, make_embedder
 from compliance_copilot.evaluation import alert_kind, article_level, load_questions, matches
@@ -38,7 +40,7 @@ def main() -> int:
     args = parser.parse_args()
     system_prompt = args.prompt_file.read_text(encoding="utf-8").strip() if args.prompt_file else SYSTEM_PROMPT
 
-    settings = load_settings()
+    settings = dataclasses.replace(load_settings(), llm_backend="ollama")  # the models compared are local: so are the judge and the search
     chat_models = [
         OllamaChatModel(settings.ollama_base_url, name, num_ctx=settings.llm_num_ctx, num_gpu=settings.llm_num_gpu,
                         temperature=settings.llm_temperature, max_tokens=settings.llm_max_tokens)
@@ -91,7 +93,7 @@ def main() -> int:
                 "cited": answer.citations.cited,  # [n] written in the answer itself
                 "tutoiement": uses_tu(answer.text),
                 "warnings": answer.warnings,
-                "truncated": answer.generation.truncated,
+                "truncated": answer.truncated,
                 "prompt_tokens": answer.generation.prompt_tokens,
                 "seconds": round(answer.generation_seconds, 1),
                 "judge_seconds": round(answer.judge_seconds, 1),
@@ -121,7 +123,7 @@ def main() -> int:
     print("|---|---|---|---|---|---|---|")
     for chat_model in chat_models:
         mine = [r for r in records if r["model"] == chat_model.model]
-        answered = [r for r in mine if not r["refused"]]
+        answered = [r for r in mine if not r["refused"] and not r["abstained"]]
         print(
             f"| `{chat_model.model}` | {sum(bool(r['cited']) for r in answered)} / {len(answered)} | {sum(r['tutoiement'] for r in mine)} | "
             f"{sum(bool(r['warnings']) for r in mine)} / {len(mine)} | {sum(len(r['warnings']) for r in mine)} | "
@@ -150,4 +152,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(run(main))

@@ -6,6 +6,7 @@ Usage, from the repository root:
 
 import sys
 
+from compliance_copilot.cli import run
 from compliance_copilot.config import load_settings
 from compliance_copilot.health import MIN_PYTHON, check_ollama, check_python_version
 
@@ -38,4 +39,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(run(main))

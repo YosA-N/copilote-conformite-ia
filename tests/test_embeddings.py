@@ -31,7 +31,7 @@ def sent_bodies(monkeypatch) -> list[dict]:
         vectors = [[float(len(text)), 1.0] for text in body["input"]]
         return FakeResponse(json.dumps({"embeddings": vectors}).encode("utf-8"))
 
-    monkeypatch.setattr(embeddings.urllib.request, "urlopen", fake_urlopen)
+    monkeypatch.setattr(embeddings, "open_url", fake_urlopen)
     return bodies
 
 
@@ -64,7 +64,7 @@ def test_unreachable_ollama_gives_a_clear_error(monkeypatch):
     def refuse(request, timeout):
         raise urllib.error.URLError("connection refused")
 
-    monkeypatch.setattr(embeddings.urllib.request, "urlopen", refuse)
+    monkeypatch.setattr(embeddings, "open_url", refuse)
 
     with pytest.raises(EmbeddingError, match="Ollama ne répond pas"):
         OllamaEmbedder(BASE_URL, "bge-m3").embed(["question"])
@@ -75,7 +75,24 @@ def test_missing_model_suggests_pulling_it(monkeypatch):
         body = io.BytesIO(b'{"error":"model \\"bge-m3\\" not found, try pulling it first"}')
         raise urllib.error.HTTPError(request.full_url, 404, "Not Found", {}, body)
 
-    monkeypatch.setattr(embeddings.urllib.request, "urlopen", not_found)
+    monkeypatch.setattr(embeddings, "open_url", not_found)
 
     with pytest.raises(EmbeddingError, match="ollama pull bge-m3"):
         OllamaEmbedder(BASE_URL, "bge-m3").embed(["question"])
+
+
+@pytest.mark.parametrize("body", [b"<html>proxy</html>", b"{}", b"[]", b'{"embeddings": null}'])
+def test_an_unreadable_answer_is_a_clear_error(monkeypatch, body):
+    monkeypatch.setattr(embeddings, "open_url", lambda request, timeout: io.BytesIO(body))
+
+    with pytest.raises(EmbeddingError, match="illisible"):
+        OllamaEmbedder("http://localhost:11434", "bge-m3").embed(["Une question"])
+
+
+def test_a_connection_cut_by_ollama_is_a_clear_error(monkeypatch):
+    def cut(request, timeout):
+        raise ConnectionResetError("reset")
+
+    monkeypatch.setattr(embeddings, "open_url", cut)
+    with pytest.raises(EmbeddingError, match="ne répond pas"):
+        OllamaEmbedder("http://localhost:11434", "bge-m3").embed(["Une question"])

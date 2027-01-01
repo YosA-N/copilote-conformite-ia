@@ -39,7 +39,7 @@ L'architecture et les choix sont expliqués dans le [rapport technique](docs/rap
 
 ## Résultats
 
-Le copilote a passé deux examens sur des questions qu'il n'avait **jamais vues**. Chaque réponse est relue avec une [grille](eval/rubric.md) à quatre verdicts. « Dangereuse » veut dire : pourrait faire agir quelqu'un à tort.
+Le copilote a passé trois examens sur des questions qui n'avaient **jamais servi à le régler**. Chaque réponse est relue avec une [grille](eval/rubric.md) à quatre verdicts. « Dangereuse » veut dire : pourrait faire agir quelqu'un à tort.
 
 | Examen | Mode | Bon article trouvé | Justes | Partielles | Fausses | Dangereuses |
 |---|---|---|---|---|---|---|
@@ -47,11 +47,14 @@ Le copilote a passé deux examens sur des questions qu'il n'avait **jamais vues*
 | | distant | 10 / 22 | 13 | 1 | 11 | 1 |
 | Examen 2, 28 questions, moyenne de 3 passes | local | 15 / 24 | 6,0 | 2,0 | 13,7 | **6,3** |
 | | distant | 19 à 20 / 24 | 13,3 | 2,0 | 11,7 | **1,0** |
-| Examen 3, version 2 du mode distant | distant | en cours | | | | |
+| Examen 3, 28 questions, moyenne de 3 passes, version 2 | distant | 20 à 21 / 24 | 12,3 | 10,3 | 2,7 | **2,7** |
 
 - **Le mode local n'est pas fiable** pour de vraies questions. Il sert de démonstration hors ligne.
 - **Le mode distant est meilleur, pas sûr** : vérifiez toujours l'article cité.
-- La plupart des réponses fausses sont des **refus prudents** : le copilote s'est abstenu au lieu de répondre.
+- **La version 2 refuse beaucoup moins, mais ne donne pas plus de réponses justes** : davantage de réponses incomplètes, et plus de réponses dangereuses. Les questions diffèrent d'un examen à l'autre : la comparaison est indicative.
+- **Tout dépend de la recherche.** À l'examen 3, 23 réponses sur 38 sont justes quand tous les bons articles sont trouvés, aucune sur 11 quand il n'y en a aucun.
+- Aux deux premiers examens, la plupart des réponses fausses étaient des **refus prudents** : le copilote s'était abstenu au lieu de répondre.
+- Les verdicts de l'examen 3 ont été préparés par une IA, puis validés par l'auteur ([méthode et limites](eval/results_v11.md)).
 - Sur les questions qui ont servi au réglage, le bon article était trouvé 26 fois sur 27. Sur des questions neuves, 10 fois sur 22 : c'est du **sur-apprentissage**, et c'est pour cela que seuls les examens comptent.
 
 Le détail, les mesures de réglage et les limites sont dans [docs/resultats.md](docs/resultats.md).

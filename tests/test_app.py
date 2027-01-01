@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import dataclasses
 import importlib.util
+import json
 import os
+import re
 import socket
 import sys
 from pathlib import Path
@@ -244,16 +246,20 @@ def test_the_announced_time_is_the_sum_of_the_steps():
     assert wait(llm_backend="ollama", search_rerank_mode="on") == "Comptez environ 1 min 15, parfois bien plus"
 
 
-def test_the_reliability_figures_are_those_of_the_review_of_exam_2():
+def test_the_reliability_figures_are_those_of_the_last_reviewed_exam_of_each_mode():
+    exams = {"remote": "exam3", "local": "exam2"}  # exam 3 did not measure the local mode
+    assert not list((EVAL_DIR / "reviews").glob("exam3_local*")) and not list((EVAL_DIR / "reviews").glob("exam4*"))
+
     def mean(mode, verdict):
-        counts = [verdict_counts(load_reviews(EVAL_DIR / "reviews" / f"exam2_{mode}_{number}.jsonl")) for number in (1, 2, 3)]
+        counts = [verdict_counts(load_reviews(EVAL_DIR / "reviews" / f"{exams[mode]}_{mode}_{number}.jsonl")) for number in (1, 2, 3)]
         assert all(sum(count.values()) == 28 for count in counts)
         return round(sum(count[verdict] for count in counts) / 3)
 
-    remote, local = [(mean(mode, "juste"), mean(mode, "dangereux")) for mode in ("remote", "local")]
-    assert f"{remote[0]} réponses justes et {remote[1]} dangereuse ;" in server.RELIABILITY_NOTE
+    remote, local = [[mean(mode, verdict) for verdict in verdicts] for mode, verdicts in
+                     (("remote", ("juste", "partiel", "dangereux")), ("local", ("juste", "dangereux")))]
+    assert "{} réponses justes, {} incomplètes et {} dangereuses.".format(*remote) in server.RELIABILITY_NOTE
     assert f"{local[0]} justes et {local[1]} dangereuses" in server.RELIABILITY_NOTE
-    assert f"{remote[0]} réponses sur 28 étaient justes et {remote[1]} dangereuse," in server.REMOTE_CAUTION
+    assert "{} réponses sur 28 étaient justes, {} incomplètes et {} dangereuses,".format(*remote) in server.REMOTE_CAUTION
     assert f"{local[0]} réponses sur 28 étaient justes et {local[1]} dangereuses," in server.LOCAL_CAUTION
 
 
@@ -353,7 +359,7 @@ def test_an_unreadable_request_gets_a_message_in_french(client):
     assert res.status_code == 422 and res.json()["title"] == "Demande illisible"
 
 
-@pytest.mark.parametrize(("mode", "caution"), [("local", "6 réponses sur 28 étaient justes et 6 dangereuses"), ("remote", "13 réponses sur 28 étaient justes et 1 dangereuse")])
+@pytest.mark.parametrize(("mode", "caution"), [("local", "6 réponses sur 28 étaient justes et 6 dangereuses"), ("remote", "12 réponses sur 28 étaient justes, 10 incomplètes et 3 dangereuses")])
 def test_every_answer_says_how_far_it_can_be_trusted(client, mode, caution):
     data = client.post("/api/ask", json={"question": "Une question ?", "mode": mode}).json()
     assert caution in data["caution"]
@@ -519,3 +525,51 @@ def test_model_html_and_markdown_injection_stays_escaped(client):
     assert "<script" not in data["answer_html"].lower()
     assert "<img" not in data["answer_html"].lower()
     assert 'href="https://evil' not in data["answer_html"].lower()
+
+
+# ---------------------------------------------------------------- Ollama on another computer
+
+
+ELSEWHERE = dataclasses.replace(SETTINGS, ollama_base_url="http://192.168.1.50:11434")
+
+
+@pytest.mark.parametrize("rerank", ["off", "on"])
+def test_the_page_never_says_that_nothing_leaves_when_ollama_runs_elsewhere(client, monkeypatch, rerank):
+    monkeypatch.setattr(config, "load_settings", lambda: dataclasses.replace(ELSEWHERE, search_rerank_mode=rerank))
+
+    status = client.get("/api/status?mode=local").json()
+    answer = client.post("/api/ask", json={"question": "Une question ?", "mode": "local"}).json()
+
+    assert "192.168.1.50" in status["notice"] and "aucune donnée personnelle" in status["notice"]
+    assert "192.168.1.50" in answer["signature"] and "sans sortie" not in answer["signature"]
+    assert status["ollama_elsewhere"] is True and "192.168.1.50" in status["search_place"]
+    assert "192.168.1.50" in status["mode_label"] and status["local_label"] == status["mode_label"] != web.LOCAL_LABEL
+    assert all("192.168.1.50" in step["usual"] for step in status["steps"])
+    assert "Ollama est lancé sur 192.168.1.50" in [item["label"] for item in status["states"]]
+    everything = json.dumps([status, answer], ensure_ascii=False)
+    for promise in ("Rien ne sort", "sans sortie", "reste sur votre ordinateur"):
+        assert promise not in everything
+
+
+def test_online_the_other_computer_is_named_too(client, monkeypatch):
+    monkeypatch.setattr(config, "load_settings", lambda: ELSEWHERE)
+    status = client.get("/api/status?mode=remote").json()
+
+    assert "envoyés à Groq" in status["notice"] and "192.168.1.50" in status["notice"]
+    assert "192.168.1.50" in status["steps"][0]["usual"]  # the search reads the question there
+
+
+def test_with_ollama_here_the_page_still_says_so(client):
+    status = client.get("/api/status?mode=local").json()
+
+    assert status["search_place"] == "sur votre ordinateur" and status["ollama_elsewhere"] is False
+    assert "Rien ne sort de votre ordinateur." in status["notice"] and status["local_label"] == web.LOCAL_LABEL
+    assert all(step["usual"].endswith("sur cet ordinateur") for step in status["steps"])
+
+
+def test_every_sentence_of_the_page_about_this_computer_can_be_corrected_by_the_server(client):
+    """A promise written in the page itself would stay when Ollama runs elsewhere."""
+    page = client.get("/").text
+    assert page.count("data-search-place") == 2
+    for sentence in re.findall(r"[^.>]*sur votre ordinateur[^.<]*", re.sub(r"<span data-search-place>[^<]*</span>", "", page)):
+        raise AssertionError(f"fixed promise in the page: {sentence}")

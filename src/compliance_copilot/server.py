@@ -37,15 +37,18 @@ LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
 LOCAL_HOST_HEADER = re.compile(r"(localhost|127\.0\.0\.1|\[::1\])(:\d{1,5})?")
 MODES = {"remote": "openai", "local": "ollama"}
 UNEXPECTED = "Une erreur inattendue s'est produite. Le détail est affiché dans la fenêtre où vous avez lancé la page."
+# The last exam of each mode, 28 questions asked 3 times: exam 3 for the remote mode, exam 2 for the local one (other questions).
+# tests/test_app.py compares these figures with the reviews of eval/reviews/.
 RELIABILITY_NOTE = (
-    "Pas sans vérifier l'article. À notre dernier examen relu (28 questions, posées 3 fois), le mode en ligne donnait "
-    "en moyenne 13 réponses justes et 1 dangereuse ; le mode sur cet ordinateur, 6 justes et 6 dangereuses."
+    "Pas sans vérifier l'article. Sur 28 questions d'examen, le mode en ligne donnait en moyenne 12 réponses justes, "
+    "10 incomplètes et 3 dangereuses. Le mode sur cet ordinateur, à l'examen d'avant : 6 justes et 6 dangereuses."
 )
-REMOTE_CAUTION = (  # same exam as RELIABILITY_NOTE, one mode only: shown under the question and with every answer
-    "À notre dernier examen relu, 13 réponses sur 28 étaient justes et 1 dangereuse, en moyenne : lisez l'article avant d'agir."
+REMOTE_CAUTION = (  # one mode only: shown under the question and with every answer
+    "À son dernier examen relu, 12 réponses sur 28 étaient justes, 10 incomplètes et 3 dangereuses, en moyenne : "
+    "lisez l'article avant d'agir."
 )
 LOCAL_CAUTION = (
-    "À notre dernier examen relu, 6 réponses sur 28 étaient justes et 6 dangereuses, en moyenne : ne vous servez pas de ce mode "
+    "À son dernier examen relu, 6 réponses sur 28 étaient justes et 6 dangereuses, en moyenne : ne vous servez pas de ce mode "
     "pour décider."
 )
 LOCAL_NOTICE = "Rien ne sort de votre ordinateur. Ce petit modèle se trompe souvent : ne vous en servez pas pour décider."
@@ -161,11 +164,17 @@ def missing_models(settings: config.Settings, installed: list[str]) -> list[str]
     return [name for name in needed if name not in installed and f"{name}:latest" not in installed]
 
 
+def local_label(settings: config.Settings) -> str:
+    """The name of the local mode: never « Sur cet ordinateur » when Ollama runs on another one."""
+    return f"Avec Ollama, sur {copilot.ollama_host(settings)}" if settings.ollama_elsewhere else web.LOCAL_LABEL
+
+
 def _status_items(settings: config.Settings, notice: str, ollama: health.OllamaCheck, manifest: dict | None) -> list[dict]:
+    where = f" sur {copilot.ollama_host(settings)}" if settings.ollama_elsewhere else ""
     items = [
         {
             "ok": ollama.ok,
-            "label": "Ollama est lancé" if ollama.ok else "Ollama est arrêté : lancez l'application",
+            "label": f"Ollama est lancé{where}" if ollama.ok else f"Ollama est arrêté{where} : lancez l'application",
         },
         {
             "ok": manifest is not None,
@@ -198,25 +207,28 @@ def wait_steps(settings: config.Settings) -> list[dict]:
     """What the copilot really does with these settings, with the usual time of each step (measured on the author's computer:
     eval/runs/answers_v9a_remote.jsonl for the remote mode, eval/answers_v8_local*.md for the local one)."""
     provider = provider_name(settings.llm_api_base_url)
-    online = f"chez {provider}" if settings.remote else "sur cet ordinateur"
+    here = "sur cet ordinateur"
+    ollama = f"avec Ollama sur {copilot.ollama_host(settings)}" if settings.ollama_elsewhere else here
+    search_place = f"{here} et {ollama}" if settings.ollama_elsewhere else here  # Ollama reads the question, the rest is done here
+    online = f"chez {provider}" if settings.remote else ollama
     steps = []
     if settings.search_rewrite:
         steps.append({"title": "Repérage des termes juridiques", "usual": f"environ 1 s, {online}", "seconds": 1,
                       "detail": "Le modèle propose des mots du RGPD et de l'AI Act proches de votre question."})
     if settings.search_rerank:
-        steps.append({"title": "Recherche et classement des textes", "usual": "30 à 40 s, sur cet ordinateur", "seconds": 35,
+        steps.append({"title": "Recherche et classement des textes", "usual": f"30 à 40 s, {search_place}", "seconds": 35,
                       "detail": "Votre question est comparée à tous les passages, puis les 20 plus proches sont classés."})
     else:
-        steps.append({"title": "Recherche dans les textes", "usual": "environ 3 s, sur cet ordinateur", "seconds": 3,
+        steps.append({"title": "Recherche dans les textes", "usual": f"environ 3 s, {search_place}", "seconds": 3,
                       "detail": "Votre question est comparée à tous les passages."})
     steps.append({"title": "Recopie des phrases exactes, puis rédaction",
-                  "usual": f"environ 2 s, {online}" if settings.remote else "30 s à 1 min 30, sur cet ordinateur",
+                  "usual": f"environ 2 s, {online}" if settings.remote else f"30 s à 1 min 30, {online}",
                   "seconds": 2 if settings.remote else 35,
                   "detail": "Le modèle recopie d'abord les phrases utiles de la loi, puis rédige à partir d'elles."})
     judged = settings.answer_judge != "off"
     steps.append({"title": "Contrôle de la réponse",
-                  "usual": ("environ 1 s, " if settings.remote or not judged else "environ 5 s, ") + "sur cet ordinateur"
-                  + (f" et {online}" if settings.remote and judged else ""),
+                  "usual": ("environ 1 s, " if settings.remote or not judged else "environ 5 s, ") + here
+                  + (f" et {online}" if judged and online != here else ""),
                   "seconds": 1 if settings.remote or not judged else 5,
                   "detail": "Le code cherche chaque phrase recopiée dans le texte officiel"
                   + (" ; le modèle dit si elle répond à la question." if judged else ".")})
@@ -330,11 +342,13 @@ def create_app() -> FastAPI:
         return JSONResponse({
             "kind": "status",
             "mode": mode,
-            "mode_label": remote_label if settings.remote else web.LOCAL_LABEL,
+            "mode_label": remote_label if settings.remote else local_label(settings),
             "remote_label": remote_label,
-            "local_label": web.LOCAL_LABEL,
+            "local_label": local_label(settings),
             "remote": settings.remote,
-            "notice": web.page_message(copilot.remote_notice(settings)) if settings.remote else LOCAL_NOTICE,
+            "ollama_elsewhere": settings.ollama_elsewhere,
+            "search_place": f"avec Ollama, sur {copilot.ollama_host(settings)}" if settings.ollama_elsewhere else "sur votre ordinateur",
+            "notice": web.page_message(copilot.remote_notice(settings)) if settings.remote or settings.ollama_elsewhere else LOCAL_NOTICE,
             "usual_wait": usual_wait(settings),
             "steps": wait_steps(settings),
             "reliability": RELIABILITY_NOTE,
@@ -386,10 +400,10 @@ def create_app() -> FastAPI:
                 return {
                     "kind": "personal_data_refusal",
                     "title": "Question non envoyée",
-                    "message": web.page_message(refusal),
+                    "message": web.page_message(refusal, local_label(settings)),
                 }
             except copilot.COPILOT_ERRORS as error:
-                message = web.page_message(error)
+                message = web.page_message(error, local_label(settings))
                 return {
                     "kind": "error",
                     "title": web.error_title(message),

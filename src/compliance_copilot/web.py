@@ -12,7 +12,7 @@ from urllib.parse import urlsplit
 
 from compliance_copilot.adequacy import ADEQUACY_DECISIONS_URL
 from compliance_copilot.llm import LOCAL_MODE
-from compliance_copilot.rag import DISCLAIMER, MIN_QUOTE_WORDS, Extract, RagAnswer, found_word_for_word
+from compliance_copilot.rag import DISCLAIMER, MIN_QUOTE_WORDS, RagAnswer, found_word_for_word
 
 # Three questions known since session 1 (eval/questions_v0.jsonl): no question of an exam is shown here.
 EXAMPLES = (
@@ -85,14 +85,6 @@ def linked(text: str) -> str:
 # ---------------------------------------------------------------- the answer
 
 
-def shown_extracts(answer: RagAnswer) -> list[Extract]:
-    """The verified extracts that support the answer: none after an abstention or a refusal, and never an
-    extract that the relevance check found off the point."""
-    if answer.abstained or answer.refused:
-        return []
-    return [extract for extract in answer.verified_extracts if extract.useful is not False]
-
-
 def _inline(text: str, sources: set[int]) -> str:
     """Escaped text, with **bold** and the [n] citations turned into references to the source beside the answer
     (after a no-break space: a reference never stands alone at the start of a line)."""
@@ -135,7 +127,7 @@ def _line(text: str, extracts: list[str], sources: set[int]) -> str:
 def answer_html(answer: RagAnswer) -> str:
     """The answer as paragraphs and lists. Only bold, lists and [n] are understood: anything else written by the model,
     HTML, Markdown links or images included, is shown as plain characters."""
-    extracts = [extract.text for extract in shown_extracts(answer)]
+    extracts = [extract.text for extract in answer.shown_extracts]
     sources = {source.number for source in answer.sources if source.cited}
     blocks: list[str] = []
     items: list[str] = []
@@ -235,19 +227,20 @@ def times_text(answer: RagAnswer) -> str:
 # ---------------------------------------------------------------- messages
 
 
-def page_message(message: object) -> str:
+def page_message(message: object, local_label: str = LOCAL_LABEL) -> str:
     """A message of the core, with the options of the command line replaced by what to do on the page."""
     text = str(message)
-    here = f"en choisissant « {LOCAL_LABEL} » en haut de la page"
+    here = f"en choisissant « {local_label} » en haut de la page"
     for command in (f"avec {LOCAL_MODE}", "avec --backend ollama"):
         text = text.replace(command, here)
-    return text.replace("avec --model (ou LLM_MODEL)", "avec LLM_API_MODEL dans le fichier .env")
+    return text.replace("avec --model (ou LLM_API_MODEL)", "avec LLM_API_MODEL dans le fichier .env")
 
 
 def error_title(message: str) -> str:
     """What happened, in a few words; the message of the core says what to do."""
     for sign, title in (
         ("Ollama ne répond pas", "Ollama est arrêté"),
+        ("Ollama s'est arrêté", "La réponse a été interrompue"),
         ("Clé absente", "La clé de l'API manque"),
         ("Clé refusée", "La clé de l'API est refusée"),
         ("Quota de l'API", "Le quota gratuit du jour est atteint"),
@@ -283,7 +276,7 @@ def answer_payload(answer: RagAnswer, signature_text: str, caution: str = "") ->
     answer_html() and linked() where every model/user character is escaped and only ALLOWED_HOSTS links are emitted.
     """
     nothing = no_answer(answer)
-    extracts = shown_extracts(answer)
+    extracts = answer.shown_extracts
     cited_sources: list[dict] = []
     other_sources: list[dict] = []
     regulations: list[str] = []

@@ -18,6 +18,7 @@ import sys
 import time
 from pathlib import Path
 
+from compliance_copilot.cli import run
 from compliance_copilot.config import EVAL_DIR, INDEX_DIR, load_settings
 from compliance_copilot.embeddings import make_embedder
 from compliance_copilot.evaluation import article_level, first_hit_rank, load_questions
@@ -145,4 +146,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(run(main))

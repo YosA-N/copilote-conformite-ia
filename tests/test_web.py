@@ -124,8 +124,9 @@ def test_a_cited_source_without_extract_has_none_to_show():
 
 def test_an_extract_found_off_the_point_is_not_shown_as_a_proof():
     extracts = [Extract(1, EXTRACT, True, 1, useful=False), Extract(1, "introuvable", False)]
-    assert web.shown_extracts(rag_answer("Oui [1].", extracts=extracts)) == []
-    assert web.shown_extracts(rag_answer("Oui [1].")) and web.shown_extracts(rag_answer(REFUSAL, refused=True)) == []
+    shown = lambda answer: [source["extracts"] for source in web.answer_payload(answer, "Sig.")["sources"] if source["extracts"]]
+    assert shown(rag_answer("Oui [1].")) and not shown(rag_answer("Oui [1].", extracts=extracts))
+    assert not shown(rag_answer(REFUSAL, refused=True))
 
 
 @pytest.mark.parametrize(("changes", "title"), [

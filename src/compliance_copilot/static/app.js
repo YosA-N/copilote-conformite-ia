@@ -270,6 +270,11 @@
     els.homeReliability.textContent = data.caution;
     els.waitPrivacy.textContent = data.notice;
     els.waitUsual.textContent = data.usual_wait;
+    document.querySelectorAll("[data-search-place]").forEach((place) => { place.textContent = data.search_place; });
+    if (!data.remote && data.ollama_elsewhere) { // not offline: the question goes to the other computer
+      els.homeModeTag.textContent = "Démo : réponses peu fiables";
+      els.modeCaption.textContent = "Démo : réponses peu fiables. La question part vers un autre ordinateur.";
+    }
     els.homeChunkCount.textContent = data.chunk_count
       ? `${data.chunk_count} passages`
       : "Index à préparer";

@@ -6,6 +6,7 @@ adequacy decisions) stay in the core.
 """
 
 import dataclasses
+import urllib.parse
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -73,11 +74,21 @@ def apply_overrides(settings: Settings, backend: str | None, model: str | None) 
     return settings
 
 
+def ollama_host(settings: Settings) -> str:
+    return urllib.parse.urlparse(settings.ollama_base_url).hostname or settings.ollama_base_url
+
+
 def remote_notice(settings: Settings) -> str:
-    """Shown before every question in remote mode: what leaves the computer, and to whom."""
+    """What leaves this computer, and to whom; to show when settings.remote or settings.ollama_elsewhere."""
+    if not settings.remote:
+        return (
+            f"Ollama tourne sur un autre ordinateur ({ollama_host(settings)}) : votre question et les extraits de loi lui sont envoyés. "
+            "N'y mettez aucune donnée personnelle."
+        )
     return (
         f"Mode distant : votre question et les extraits de loi sont envoyés à {provider_name(settings.llm_api_base_url)} "
         f"({settings.generation_model}). N'y mettez aucune donnée personnelle."
+        + (f" La question est aussi envoyée à {ollama_host(settings)}, où tourne Ollama." if settings.ollama_elsewhere else "")
     )
 
 
@@ -85,4 +96,6 @@ def signature(settings: Settings) -> str:
     """Who wrote the answer, shown under every answer."""
     if settings.remote:
         return f"Réponse rédigée par {settings.generation_model}, modèle distant servi par {provider_name(settings.llm_api_base_url)}."
+    if settings.ollama_elsewhere:
+        return f"Réponse rédigée par {settings.generation_model}, avec Ollama sur un autre ordinateur ({ollama_host(settings)})."
     return f"Réponse rédigée par {settings.generation_model}, modèle local (Ollama), sans sortie de votre ordinateur."

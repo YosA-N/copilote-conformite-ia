@@ -143,3 +143,13 @@ def test_a_missing_key_is_a_clear_error_before_any_question_is_sent(monkeypatch,
     assert ask.main() == 1
     out = capsys.readouterr().out
     assert "[ERREUR] Clé absente" in out and "--backend ollama" in out and calls.questions == []
+
+
+def test_ollama_on_another_computer_is_announced_and_never_signed_as_local():
+    elsewhere = dataclasses.replace(LOCAL, ollama_base_url="http://192.168.1.50:11434")
+    both = dataclasses.replace(elsewhere, llm_backend="openai")
+
+    assert "192.168.1.50" in ask.remote_notice(elsewhere) and "aucune donnée personnelle" in ask.remote_notice(elsewhere)
+    assert "sans sortie" not in ask.signature(elsewhere) and "autre ordinateur" in ask.signature(elsewhere)
+    assert "192.168.1.50" in ask.remote_notice(both)  # the search also sends the question to that computer
+    assert "sans sortie de votre ordinateur" in ask.signature(LOCAL)
