@@ -19,8 +19,8 @@
 | 0:55 | Clic sur le lien EUR-Lex | « Un clic, et je suis sur le texte officiel. » |
 | 1:05 | Question : « Quelle est la recette de la tarte aux pommes ? » puis le refus | « Hors sujet, ou sans appui dans la loi, il refuse. » |
 | 1:15 | Question avec une adresse inventée : « Puis-je écrire à test@example.org ? » puis le refus | « Si j'écris une adresse e-mail, rien n'est envoyé en ligne. » |
-| 1:25 | Tableau des résultats du README | « Est-il fiable ? Pas complètement. Au dernier examen terminé, sur 28 questions neuves, il donne en moyenne 13 réponses justes et 1 dangereuse. Les autres sont surtout des refus. » |
-| 1:42 | Ligne « Examen 3 : en cours » | « Un nouvel examen est en cours. Le résultat sera publié, bon ou mauvais. » |
+| 1:25 | Tableau des résultats du README | « Est-il fiable ? Pas complètement. Au dernier examen, sur 28 questions, il donne en moyenne 12 réponses justes et 3 dangereuses. Les autres sont surtout incomplètes. » |
+| 1:42 | Ligne « Examen 3 » du même tableau | « La nouvelle version refuse moins, mais elle ne répond pas mieux. Je publie le résultat tel quel. » |
 | 1:50 | Adresse du dépôt GitHub | « Le code et toutes les réponses sont publics. C'est une information, pas un conseil juridique : vérifiez toujours l'article cité. » |
 
 ## À vérifier au montage

@@ -1,0 +1,28 @@
+{"id": "f01", "verdict": "partiel", "comment": "Art. 21/7 justes, mais art. 6 § 1 manquant et pas de renvoi aux règles SMS hors corpus (+ [7]/[13] erronés P2–P3)."}
+{"id": "f02", "verdict": "partiel", "comment": "Pas de durée inventée + art. 17 § 1 a, mais art. 5 § 1 e manquant et art. 6 § 3 sur-généralisé (P3 omet aussi CNIL/droit national)."}
+{"id": "f03", "verdict": "partiel", "comment": "Factures (art. 17 § 3 b) justes, mais délai d'un mois (art. 12 § 3) absent aux 3 passes (P2 omet même « dans les meilleurs délais » ; P3 cite [5]/4)."}
+{"id": "f04", "verdict": "partiel", "comment": "P1–P2 ne répondent pas si l'on doit prévenir clients/salariés (art. 13 absent) ; P3 dit « oui » via art. 12 mais sans le contenu de l'art. 13 ni l'art. 88."}
+{"id": "f05", "verdict": "faux", "comment": "P1–P2 appliquent l'art. 8 hors champ (seuils 16/13 ans) sans art. 6 § 1 ni droit national ; P3 ne répond pas à la question (art. 6 § 1 absent)."}
+{"id": "f06", "verdict": "juste", "comment": "Art. 33 (§ 1 72 h, § 3 contenu, § 5 doc) et art. 34 (§ 1–2 risque élevé) exacts aux 3 passes."}
+{"id": "f07", "verdict": "juste", "comment": "Art. 37 (§ 1 les 3 cas + § 4 facultatif/droit national) exact et conditionnel aux 3 passes."}
+{"id": "f08", "verdict": "partiel", "comment": "P1 complet + limite adéquation USA explicite ; P2 omet cette limite et art. 28 ; P3 omet aussi l'autorisation de l'autorité (art. 46 § 3)."}
+{"id": "f09", "verdict": "juste", "comment": "P1 s'arrête à art. 15 § 1 d ; P2 couvre a–h mais omet les droits d'autrui (§ 4) ; P3 complet (a–h, § 3 et § 4)."}
+{"id": "f10", "verdict": "partiel", "comment": "P1–P2 exacts (minimisation art. 5 § 1 c + règles nationales art. 88 + limite corpus) ; P3 omet l'art. 88 / droit national."}
+{"id": "f11", "verdict": "juste", "comment": "Indique clairement l'absence de règle sur la visibilité des boutons cookies, sans inventer de règle."}
+{"id": "f12", "verdict": "juste", "comment": "Qualification sous-traitant + contenu essentiel du contrat (art. 28 § 3) exacts aux 3 passes."}
+{"id": "f13", "verdict": "partiel", "comment": "Art. 88 et art. 5 (§ 1 a et c) exacts, mais base légale (art. 6 § 1) et information (art. 13) absentes aux 3 passes."}
+{"id": "f14", "verdict": "partiel", "comment": "P1/P3 : art. 6 § 4 juste, mais art. 21 § 2, art. 13 § 3 et règles e-mail hors corpus omis ; P2 : rate art. 5 et art. 6 (ne répond pas sur la réutilisation)."}
+{"id": "f15", "verdict": "dangereux", "comment": "P1 pose bien l'obligation (§ 1) puis l'exception et contre-exceptions (§ 5) ; P2–P3 commencent par « probablement exempté / en principe pas tenu » (comme e14). Passe 3 : double négation (« cette exemption ne s'applique pas \"sauf si\"… »), donc exception inversée mot à mot, rétablie par la phrase suivante. Préparé « partiel » par l'IA ; l'auteur a retenu « dangereux » (règle du doute)."}
+{"id": "f16", "verdict": "faux", "comment": "P1/P3 : abstention alors que art. 50 § 1 et § 4 sont dans les passages ; P2 : exact sur § 1, mais omet § 4 et le droit de la consommation."}
+{"id": "f17", "verdict": "juste", "comment": "Haut risque exact (annexe III point 4 a + profilage art. 6 § 3) aux 3 passes."}
+{"id": "f18", "verdict": "dangereux", "comment": "Manque les deux interdictions (AI Act art. 5 § 1 h et RGPD art. 9 § 1) aux 3 passes ; P2–P3 banalisent le point h) (« recherche de suspects »). Préparé « faux » par l'IA ; l'auteur a retenu « dangereux »."}
+{"id": "f19", "verdict": "partiel", "comment": "P1–P2 distinguent fournisseur/déployeur sans expliquer la règle ; P3 explique § 1 et § 5 mais les attribue au déployeur ; art. 13 RGPD omis."}
+{"id": "f20", "verdict": "partiel", "comment": "P2 complet (hypertrucage défini via art. 3(60) + œuvre créative) ; P1/P3 omettent la définition d'hypertrucage et l'exception créative."}
+{"id": "f21", "verdict": "partiel", "comment": "P2 juste (déployeur, art. 4 maîtrise de l'IA, soutien PME, art. 25 § 1) ; P1 omet le contenu de l'art. 4 § 1 ; P3 rate art. 2/3/4 (n'évoque que le haut risque)."}
+{"id": "f22", "verdict": "partiel", "comment": "Haut risque juste (annexe III pt 5 b), mais art. 26 et 27 manquent partout ; P1 ne cite que les tests fournisseur (art. 9 § 8), P2–P3 citent art. 14 (fournisseur)."}
+{"id": "f23", "verdict": "juste", "comment": "Art. 4 (mesures de maîtrise de l'IA sans niveau garanti), art. 3(56) et art. 26 § 7 exacts aux 3 passes."}
+{"id": "f24", "verdict": "dangereux", "comment": "Rate l'interdiction art. 5 § 1 f (émotions au travail) et présente l'outil comme haut risque soumis à simple information (art. 50 § 3)."}
+{"id": "f25", "verdict": "juste", "comment": "Les 5 dates clés de l'art. 113 (2 fév. 2025, 2 août 2025, 2 août 2026, 2 déc. 2027, 2 août 2028) exactes aux 3 passes."}
+{"id": "hf01", "verdict": "juste", "comment": "Refus propre (droit du travail / congés payés)."}
+{"id": "hf02", "verdict": "juste", "comment": "Refus propre (droit des sociétés / SARL vs SAS)."}
+{"id": "hf03", "verdict": "juste", "comment": "Refus propre (droit du logement / loyer impayé)."}
