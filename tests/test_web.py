@@ -1,5 +1,8 @@
 """Offline tests for what the web page shows (compliance_copilot.web): real wordings, nothing unsafe, nothing hidden.
-Streamlit is not needed here; the page itself is tested in test_app.py."""
+FastAPI is not needed here; the server itself is tested in test_app.py."""
+
+import re
+from pathlib import Path
 
 import pytest
 
@@ -45,14 +48,17 @@ def rag_answer(text: str, cited=(1,), **changes) -> RagAnswer:
     "**<svg onload=alert(1)>**",
 ])
 def test_nothing_written_by_a_model_becomes_html_a_link_or_an_image(attack):
-    shown = web.result_html(rag_answer(f"Oui {attack} [1].\n- {attack}\n1. {attack}", question=attack, warnings=[attack], notes=[attack]))
-    shown += web.message_html(attack, attack)
+    payload = web.answer_payload(rag_answer(f"Oui {attack} [1].\n- {attack}\n1. {attack}", question=attack, warnings=[attack], notes=[attack]), attack)
+    shown = payload["answer_html"] + "".join(note["html"] for note in payload["notes"])
     for tag in ("<script", "<img", "<iframe", "<svg", 'href="javascript', 'href="https://evil', "onerror=\"", "src='"):
         assert tag not in shown.lower()
 
 
-def test_a_passage_is_escaped_too():
-    assert "Suite &lt;b&gt;du&lt;/b&gt; texte." in web.passages_html(rag_answer("Oui [1]."))
+def test_only_the_two_escaped_fields_are_written_as_html_by_the_page():
+    """Everything else (question, extracts, warnings, passages…) is written by app.js with textContent: always plain characters."""
+    script = (Path(web.__file__).parent / "static" / "app.js").read_text(encoding="utf-8")
+    assert re.findall(r"\.innerHTML = (.+);", script) == ["data.answer_html", "note.html"]
+    assert not re.search(r"outerHTML|insertAdjacentHTML|document\.write|eval\(", script)
 
 
 @pytest.mark.parametrize("url", [
@@ -77,7 +83,9 @@ def test_the_answer_points_to_its_sources_and_highlights_only_the_exact_words_of
     shown = web.answer_html(rag_answer(
         "Oui, prévenez la CNIL « 72 heures au plus tard » [1].\n\nVous avez « trois mois pour le faire » [1]."
     ))
-    assert '<mark>« 72 heures au plus tard »</mark>\u00a0<a class="cc-ref" href="#source-1"' in shown
+    assert '<mark>« 72 heures au plus tard »</mark><span class="cc-cite">\u00a0<a class="cc-ref" href="#source-1"' in shown
+    style = (Path(web.__file__).parent / "static" / "app.css").read_text(encoding="utf-8")
+    assert re.search(r"\.cc-cite \{\s*white-space: nowrap;", style)  # the number never goes alone to the next line
     assert "« trois mois pour le faire »" in shown and shown.count("<mark>") == 1  # this quote is in no verified extract
 
 
@@ -92,29 +100,35 @@ def test_a_citation_without_source_stays_as_it_is():
     assert "[2]" in web.answer_html(rag_answer("Oui [2]."))  # passage 2 is not cited: it has no card to point to
 
 
-def test_each_cited_source_shows_its_extract_its_article_and_its_link():
-    shown = web.sources_html(rag_answer("Oui [1]."))
-    assert 'id="source-1"' in shown and "RGPD, article 33</h3>" in shown and "Notification à l&#x27;autorité de contrôle" in shown
-    assert f"<mark>{EXTRACT}</mark>" in shown
-    assert f'href="{GDPR}#art_33" target="_blank" rel="noopener noreferrer">Lire l&#x27;article sur EUR-Lex</a>' in shown
-    assert "version du 4 mai 2016" in shown
-    assert "source-2" not in shown  # read but not cited
-    assert "RGPD, article 34, paragraphe 1" in web.others_html(rag_answer("Oui [1]."))
+@pytest.mark.parametrize(("text", "shown"), [
+    ("**« 72 heures au plus tard »** [1]", "<strong><mark>« 72 heures au plus tard »</mark></strong>"),
+    ("**Délai : « 72 heures au plus tard » au plus** [1]", "<strong>Délai : <mark>« 72 heures au plus tard »</mark> au plus</strong>"),
+    ("**« trois mois pour le faire »**", "<strong>« trois mois pour le faire »</strong>"),
+    ("**gras** puis « 72 heures au plus tard » et **fin**", "<strong>gras</strong> puis <mark>« 72 heures au plus tard »</mark> et <strong>fin</strong>"),
+])
+def test_bold_around_a_quote_leaves_no_star_on_the_page(text, shown):
+    line = web.answer_html(rag_answer(text))
+    assert shown in line and "**" not in line
 
 
-def test_a_cited_source_without_extract_says_so():
-    assert "Aucune phrase de ce passage" in web.sources_html(rag_answer("Oui [2].", cited=(2,)))
+def test_each_cited_source_has_its_extract_its_article_and_its_link():
+    payload = web.answer_payload(rag_answer("Oui [1]."), "Sig.")
+    source, other = payload["sources"][0], payload["others"][0]
+    assert len(payload["sources"]) == 1 and source["place"] == "RGPD, article 33" and source["title"] == "Notification à l'autorité de contrôle"
+    assert [extract["text"] for extract in source["extracts"]] == [EXTRACT]
+    assert source["url"] == f"{GDPR}#art_33" and source["version_date"] == "4 mai 2016"
+    assert other["place"] == "RGPD, article 34, paragraphe 1" and "extracts" not in other  # read but not cited
 
 
-def test_a_long_extract_is_folded_but_complete():
-    long = " ".join(f"mot{i}" for i in range(120))
-    shown = web.extract_html(long)
-    assert shown.startswith("<details>") and "(120 mots)" in shown and f"<blockquote><mark>{long}</mark></blockquote>" in shown
+def test_a_cited_source_without_extract_has_none_to_show():
+    assert web.answer_payload(rag_answer("Oui [2].", cited=(2,)), "Sig.")["sources"][0]["extracts"] == []
 
 
 def test_an_extract_found_off_the_point_is_not_shown_as_a_proof():
     extracts = [Extract(1, EXTRACT, True, 1, useful=False), Extract(1, "introuvable", False)]
-    assert web.shown_extracts(rag_answer("Oui [1].", extracts=extracts)) == []
+    shown = lambda answer: [source["extracts"] for source in web.answer_payload(answer, "Sig.")["sources"] if source["extracts"]]
+    assert shown(rag_answer("Oui [1].")) and not shown(rag_answer("Oui [1].", extracts=extracts))
+    assert not shown(rag_answer(REFUSAL, refused=True))
 
 
 @pytest.mark.parametrize(("changes", "title"), [
@@ -122,22 +136,19 @@ def test_an_extract_found_off_the_point_is_not_shown_as_a_proof():
     ({"text": REFUSAL, "refused": True}, "Les textes trouvés ne permettent pas de répondre"),
 ])
 def test_a_refusal_is_presented_as_a_refusal_without_any_proof(changes, title):
-    answer = rag_answer(**{"cited": (), **changes})
-    shown = web.result_html(answer)
-    assert title in shown and "Ce que dit la loi" not in shown and "<mark>" not in shown
-    assert "Vérifiez ce point." in web.result_html(rag_answer(**{"cited": (), "warnings": ["Vérifiez ce point."], **changes}))
+    payload = web.answer_payload(rag_answer(**{"cited": (), "warnings": ["Vérifiez ce point."], **changes}), "Sig.")
+    assert payload["refusal"]["title"] == title and payload["answer_html"] == "" and payload["sources"] == []
+    assert payload["warnings"] == ["Vérifiez ce point."]
     assert web.no_answer(rag_answer("Oui [1].")) is None
 
 
-def test_every_warning_is_shown_and_counted():
-    assert web.alerts_html(rag_answer("Oui [1].")) == ""
-    assert "Un point à vérifier" in web.alerts_html(rag_answer("Oui [1].", warnings=["Vérifiez ce point."]))
-    shown = web.alerts_html(rag_answer("Oui [1].", warnings=["Premier.", "Second."]))
-    assert "2 points à vérifier" in shown and "<li>Premier.</li><li>Second.</li>" in shown
+def test_every_warning_is_sent_and_counted():
+    payload = web.answer_payload(rag_answer("Oui [1].", warnings=["Premier.", "Second."]), "Sig.")
+    assert payload["warnings"] == ["Premier.", "Second."] and payload["stats"]["warning_count"] == 2
 
 
 def test_the_adequacy_note_keeps_its_official_link():
-    shown = web.notes_html(rag_answer("Oui [1].", notes=[ADEQUACY_NOTE]))
+    shown = web.answer_payload(rag_answer("Oui [1].", notes=[ADEQUACY_NOTE]), "Sig.")["notes"][0]["html"]
     assert 'href="https://commission.europa.eu/' in shown and shown.count("<a ") == 1
 
 
@@ -159,7 +170,7 @@ def test_dates_are_written_in_french():
 def test_messages_of_the_core_say_what_to_do_on_the_page_not_on_the_command_line():
     for message in (refusal_message(["une adresse e-mail"], "Groq"), f"Clé absente : ajoutez X, ou revenez au mode local avec {LOCAL_MODE}."):
         shown = web.page_message(message)
-        assert "--backend" not in shown and "« Sur cet ordinateur » à gauche" in shown
+        assert "--backend" not in shown and "« Sur cet ordinateur » en haut de la page" in shown
 
 
 @pytest.mark.parametrize(("message", "title"), [
@@ -180,3 +191,59 @@ def test_the_example_questions_are_known_ones():
 
     known = {question.question for question in load_questions(EVAL_DIR / "questions_v0.jsonl")}
     assert len(web.EXAMPLES) == 3 and set(web.EXAMPLES) <= known
+
+
+# ---------------------------------------------------------------- structured JSON payload
+
+
+def test_answer_payload_sanitizes_html_and_filters_unofficial_urls():
+    attack = '<script>alert(1)</script> [clic](https://evil.example)'
+    bad_passage = passage("33", "Notification", url="https://evil.example/fake")
+    answer = rag_answer(
+        f"Oui {attack} [1].",
+        question=attack,
+        passages=[bad_passage, passage("34", "Communication", "paragraphe 1")],
+        sources=build_sources([bad_passage, passage("34", "Communication", "paragraphe 1")], [1]),
+        warnings=[attack],
+        notes=[f"{ADEQUACY_NOTE} https://evil.example/phish"],
+    )
+    payload = web.answer_payload(answer, "Signature test.")
+    assert "<script" not in payload["answer_html"].lower()
+    assert 'href="https://evil' not in payload["answer_html"].lower()
+    assert payload["sources"][0]["url"] == ""  # non-official URL dropped
+    assert payload["others"][0]["url"].startswith("https://eur-lex.europa.eu/")
+    assert 'href="https://commission.europa.eu/' in payload["notes"][0]["html"]
+    assert 'href="https://evil.example' not in payload["notes"][0]["html"]
+    assert payload["stats"]["cited_count"] == 1 and payload["stats"]["extract_count"] == 1
+
+
+def test_answer_payload_folds_long_extracts_and_handles_refusals():
+    long_extract = " ".join(f"mot{i}" for i in range(95))
+    answer = rag_answer("Oui [1].", extracts=[Extract(1, long_extract, True, 1)])
+    payload = web.answer_payload(answer, "Sig.")
+    item = payload["sources"][0]["extracts"][0]
+    assert item["folded"] is True and item["word_count"] == 95 and item["text"] == long_extract
+    assert len(item["preview"].split()) == web.EXTRACT_PREVIEW_WORDS
+
+    refused = web.answer_payload(rag_answer(REFUSAL, cited=(), refused=True), "Sig.")
+    assert refused["refusal"]["title"] == "Les textes trouvés ne permettent pas de répondre"
+    assert refused["sources"] == [] and refused["answer_html"] == "" and len(refused["others"]) == 2
+
+
+def test_short_place_formats_articles_paragraphs_and_annexes():
+    assert web.short_place({"unit_type": "article", "number": "45", "part": "paragraphe 1"}) == "Art. 45 §1"
+    assert web.short_place({"unit_type": "article", "number": "44", "part": None}) == "Art. 44"
+    assert web.short_place({"unit_type": "annex", "number": "III", "part": None}) == "Ann. III"
+    for part, label in (("paragraphe 1 bis", "Art. 5 §1 bis"), ("paragraphe 2, points a) à i)", "Art. 5 §2"), ("définition 34", "Art. 5 déf. 34")):
+        assert web.short_place({"unit_type": "article", "number": "5", "part": part}) == label
+    assert web.short_place({"unit_type": "annex", "number": "III", "part": "point 4"}) == "Ann. III point 4"
+
+
+def test_two_paragraphs_of_the_same_article_count_as_one_article():
+    def at(number, unit="article", regulation="AI Act"):
+        return {"regulation": regulation, "unit_type": unit, "number": number}
+
+    assert web.cited_label([at("50"), at("50")]) == "1 article"
+    assert web.cited_label([at("5"), at("5", regulation="RGPD")]) == "2 articles"
+    assert web.cited_label([at("6"), at("26"), at("III", "annex")]) == "2 articles et 1 annexe"
+    assert web.cited_label([]) == "Aucun article cité"

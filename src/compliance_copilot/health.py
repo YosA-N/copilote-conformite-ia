@@ -1,5 +1,6 @@
 """Environment checks: Python version and local Ollama server."""
 
+import http.client
 import json
 import sys
 import urllib.request
@@ -40,9 +41,9 @@ def check_ollama(base_url: str, timeout: float = 3.0) -> OllamaCheck:
         return OllamaCheck(ok=False, error=f"invalid URL: {base_url!r}")
     try:
         version = _get_json(f"{base_url}/api/version", timeout)["version"]
-        tags = _get_json(f"{base_url}/api/tags", timeout)
-    # OSError covers network failures (URLError, timeouts); ValueError and KeyError cover bad JSON.
-    except (OSError, ValueError, KeyError) as exc:
+        models = [model["name"] for model in _get_json(f"{base_url}/api/tags", timeout).get("models") or []]
+    except (OSError, http.client.HTTPException) as exc:  # network failures: refused, cut, timeout…
         return OllamaCheck(ok=False, error=str(exc))
-    models = [model["name"] for model in tags.get("models", [])]
+    except (ValueError, KeyError, TypeError, AttributeError):  # not JSON, or not the JSON of Ollama
+        return OllamaCheck(ok=False, error="réponse inattendue : un autre programme utilise peut-être cette adresse")
     return OllamaCheck(ok=True, version=version, models=models)

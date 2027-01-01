@@ -59,7 +59,7 @@ def run(monkeypatch, outcomes: list, argv: list[str]) -> list:
             raise outcome
         return outcome
 
-    monkeypatch.setattr(llm.urllib.request, "urlopen", fake_urlopen)
+    monkeypatch.setattr(llm, "open_url", fake_urlopen)
     monkeypatch.setattr("sys.argv", ["check_api.py", *argv])
     return requests
 
@@ -111,3 +111,11 @@ def test_limits_are_described_even_without_headers():
 
     lines = check_api.describe_limits({"x-ratelimit-limit-tokens": "8000", "x-ratelimit-other": "1"})
     assert lines[0] == "  tokens par minute (TPM), limite : 8000" and lines[1] == "  x-ratelimit-other : 1"
+
+
+def test_the_default_trial_sends_the_same_reasoning_effort_as_the_copilot(monkeypatch, capsys):
+    requests = run(monkeypatch, [FakeResponse(MODELS), FakeResponse(ANSWER, LIMIT_HEADERS)], [])
+
+    assert check_api.main() == 0
+    assert json.loads(requests[1].data)["reasoning_effort"] == "none"  # qwen/qwen3.8-27b, nothing written in .env
+    assert "reasoning_effort = none" in capsys.readouterr().out

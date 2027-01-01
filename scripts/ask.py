@@ -14,6 +14,7 @@ Usage, from the repository root:
 import argparse
 import sys
 
+from compliance_copilot.cli import run
 from compliance_copilot.config import LLM_BACKENDS, load_settings
 from compliance_copilot.copilot import COPILOT_ERRORS, apply_overrides, make_copilot, remote_notice, signature
 from compliance_copilot.privacy import PersonalDataError
@@ -43,7 +44,7 @@ def main() -> int:
     except COPILOT_ERRORS as error:
         print(f"[ERREUR] {error}")
         return 1
-    if settings.remote:
+    if settings.remote or settings.ollama_elsewhere:
         print(f"⚠️  {remote_notice(settings)}\n")
     print(f"Question : {question}\n")
     print("Réponse :" + (" (affichée après le contrôle de pertinence)" if settings.answer_judge != "off" else ""))
@@ -82,4 +83,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(run(main))

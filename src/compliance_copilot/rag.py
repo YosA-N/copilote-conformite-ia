@@ -26,7 +26,7 @@ from compliance_copilot.adequacy import (  # noqa: F401 (ADEQUACY_* and cites_tr
     SentenceRedactor,
     cites_transfer_articles,
     fixed_notes,
-    is_consequence,
+    is_country_adequacy_claim,
     redact_adequacy_claims,
 )
 from compliance_copilot.privacy import refuse_personal_data
@@ -210,10 +210,21 @@ class RagAnswer:
     rewrite_seconds: float = 0.0
     extracts_cut: bool = False  # the extracts ran too long: the code stopped them and asked for the answer (ANSWER_RESERVE_TOKENS)
     found: int = 0  # passages found by the search, before fit_passages removed any to fit the context (kept for replays)
+    rewritten_extracts: list[Extract] | None = None  # extracts of the answer written again (ANSWER_JUDGE=extracts); None if it was not
+    truncated: bool = False  # the answer shown is cut; generation stays the first one, even if the answer was written again
 
     @property
     def verified_extracts(self) -> list[Extract]:
+        """Of the first answer, whatever the judge said: for the measures and the review."""
         return [extract for extract in self.extracts if extract.verified]
+
+    @property
+    def shown_extracts(self) -> list[Extract]:
+        """What the shown answer rests on, for the user: nothing under a refusal or an abstention."""
+        if self.refused or self.abstained:
+            return []
+        kept = self.extracts if self.rewritten_extracts is None else self.rewritten_extracts
+        return [extract for extract in kept if extract.verified and extract.useful is not False]
 
 
 # ---------------------------------------------------------------- citations [n]
@@ -1060,7 +1071,8 @@ def answer_from_passages(
             "Vérifiez qu'il s'applique à la question."
         )
     if removed:
-        claims = [sentence for sentence in removed if not is_consequence(sentence)]
+        # a claim may itself open with « Par conséquent »: what was removed for its own sake is what the detector recognises
+        claims = [sentence for sentence in removed if is_country_adequacy_claim(sentence)]
         consequences = len(removed) - len(claims)
         warnings.append(
             "Phrase retirée de la réponse : elle disait qu'un pays a ou n'a pas de décision d'adéquation (ou de niveau de protection "
@@ -1087,17 +1099,17 @@ def answer_from_passages(
         notes=fixed_notes(passages, cited),
         extracts_cut=extracts_cut,
         found=found if found is not None else len(passages),
+        rewritten_extracts=rewritten,
+        truncated=shown_generation.truncated,
     )
 
 
 def render_footer(answer: RagAnswer) -> str:
     """Verified extracts, sources, warnings and the legal warning, added by the code after every answer."""
     lines = []
-    # extracts judged off the point (all of them after an abstention, one by one with ANSWER_JUDGE=extracts) are not shown as support
-    verified = [extract for extract in answer.verified_extracts if extract.useful is not False] if not answer.abstained else []
-    if verified:
+    if answer.shown_extracts:
         lines.append("Extraits vérifiés (recopiés mot pour mot des textes) :")
-        for extract in verified:
+        for extract in answer.shown_extracts:
             lines.append(f"  [{extract.passage}] « {extract.text} »")
         lines.append("")
     lines.append("Sources citées :")

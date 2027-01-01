@@ -13,6 +13,7 @@ import argparse
 import sys
 from pathlib import Path
 
+from compliance_copilot.cli import run
 from compliance_copilot.config import EVAL_DIR, INDEX_DIR, PROCESSED_DIR, load_settings
 from compliance_copilot.embeddings import EmbeddingError, make_embedder
 from compliance_copilot.evaluation import article_level, describe_reference, first_hit_rank, hit_at_k, load_questions, matches
@@ -93,4 +94,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(run(main))

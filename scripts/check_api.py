@@ -10,11 +10,13 @@ Usage, from the repository root:
 """
 
 import argparse
+import dataclasses
 import sys
 import time
 
+from compliance_copilot.cli import run
 from compliance_copilot.config import load_settings
-from compliance_copilot.llm import LLMError, OpenAICompatibleChatModel
+from compliance_copilot.llm import LLMError, OpenAICompatibleChatModel, api_reasoning_effort
 
 TRIAL_MESSAGES = [
     {"role": "system", "content": "Vous répondez en français, en une phrase courte."},
@@ -48,11 +50,14 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Un appel d'essai à l'API compatible OpenAI : modèles ouverts, limites du compte.")
     parser.add_argument("--model", help="modèle distant à essayer (par défaut : LLM_API_MODEL)")
     parser.add_argument("--reasoning-effort",
-                        help="valeur de reasoning_effort à envoyer, par exemple none ou low (par défaut : LLM_API_REASONING_EFFORT)")
+                        help="valeur de reasoning_effort à envoyer, par exemple none ou low (par défaut : comme le copilote)")
     args = parser.parse_args()
     settings = load_settings()
     model = args.model or settings.llm_api_model
-    effort = settings.llm_api_reasoning_effort if args.reasoning_effort is None else args.reasoning_effort.strip().lower()
+    if args.reasoning_effort is None:
+        effort = api_reasoning_effort(dataclasses.replace(settings, llm_api_model=model))
+    else:
+        effort = args.reasoning_effort.strip().lower()
     chat_model = OpenAICompatibleChatModel(
         settings.llm_api_base_url, model, settings.llm_api_key_env, num_ctx=settings.llm_num_ctx,
         temperature=settings.llm_temperature, max_tokens=settings.llm_max_tokens, reasoning_effort=effort,
@@ -99,4 +104,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(run(main))

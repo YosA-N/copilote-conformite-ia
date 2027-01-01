@@ -5,6 +5,8 @@ from pathlib import Path
 
 from conftest import FakeChatModel
 
+import pytest
+
 from compliance_copilot.adequacy import REDACTED, is_country_adequacy_claim, redact_adequacy_claims
 from compliance_copilot.index import SearchResult
 from compliance_copilot.rag import (
@@ -191,3 +193,20 @@ def test_the_check_is_stable_when_run_twice_and_completes_an_answer_redacted_wit
     # local 1 of answers_q16_adequacy_redact.md, written before the consequence rule: the consequence after REDACTED goes too
     older = f"Le transfert suit le chapitre V du RGPD [3]. {REDACTED} {CONSEQUENCE_LOCAL_1} {KEPT_AFTER}"
     assert redact_adequacy_claims(older) == (once, [CONSEQUENCE_LOCAL_1])
+
+
+@pytest.mark.parametrize("opening", ["Par conséquent,", "Ainsi,", "Donc"])
+def test_a_claim_that_opens_with_a_word_of_consequence_is_removed_without_any_error(opening):
+    """Nothing else was removed: the warning must quote the claim itself (audit of 01/01/2027, B1)."""
+    from conftest import FakeChatModel
+
+    passages = [passage("gdpr:art_46", "RGPD", "46", "Le transfert est possible moyennant des garanties appropriées pour les personnes.")]
+    claim = f"{opening} les États-Unis ne bénéficient pas d'une décision d'adéquation [1]."
+    reply = ("EXTRAITS :\n- [1] « Le transfert est possible moyennant des garanties appropriées pour les personnes. »\n\n"
+             f"RÉPONSE :\n{claim} Prévoyez des garanties appropriées [1].")
+
+    answer = answer_from_passages("Puis-je envoyer des données aux États-Unis ?", passages, FakeChatModel(reply=reply))
+
+    assert "États-Unis" not in answer.text and "Prévoyez des garanties appropriées [1]." in answer.text
+    warning = next(w for w in answer.warnings if w.startswith("Phrase retirée de la réponse"))
+    assert "les États-Unis ne bénéficient pas" in warning and "conséquence" not in warning.replace("Par conséquent", "")
