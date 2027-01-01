@@ -107,6 +107,8 @@ La page pose la question au même cœur que `ask.py`, avec les mêmes contrôles
 
 - **Deux modes, au choix en haut de la page.** « En ligne, chez Groq » est choisi au départ, car il a donné de meilleures réponses à l'examen 2 : la question part alors sur Internet (voir [Mode distant](mode_distant.md)). « Sur cet ordinateur » est une démo hors ligne, aux réponses peu fiables. Ce choix ne change pas `.env`.
 - **Aucune question ne part avant que le mode affiché soit confirmé.** Après un changement de mode, le bouton « Poser la question » attend la vérification (quelques secondes si l'état d'Ollama doit être relu).
+- **Une question à la fois** : si une réponse est déjà en cours dans un autre onglet, la page demande d'attendre.
+- **Une clé ajoutée ou corrigée dans `.env` est prise en compte** à la question suivante, sans relancer la page. Une variable définie dans le terminal garde la priorité.
 - **Visible de votre ordinateur seulement** : le serveur n'écoute que `127.0.0.1` (`localhost`), refuse tout lancement sur une adresse ouverte au réseau, bloque les requêtes venant d'autres sites (`Host` / `Origin` / `Sec-Fetch-Site`) et applique une politique `Content-Security-Policy` locale (`default-src 'self'`).
 - **Rien n'est gardé** : aucune question n'est enregistrée, aucune requête externe (police ou statistique) n'est faite par la page, et les réponses de l'API ne sont pas mises en cache (`Cache-Control: no-store`).
 - **La clé de l'API reste dans `.env`** : la page dit seulement si elle est présente.
