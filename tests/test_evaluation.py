@@ -146,6 +146,18 @@ def test_exam2_questions_are_well_formed_and_new():
     check_question_format(exam)
 
 
+def test_exam3_questions_are_well_formed_and_new():
+    # format only: received after the configuration was frozen (tag exam3-config), never used to tune anything (eval/results_v11.md)
+    exam = load_questions(EVAL_DIR / "questions_exam3.jsonl")
+    others = [q for other in EVAL_DIR.glob("questions_*.jsonl") if other.name != "questions_exam3.jsonl" for q in load_questions(other)]
+
+    assert [q.id for q in exam] == [f"f{i:02d}" for i in range(1, 26)] + ["hf01", "hf02", "hf03"]
+    assert not {q.id for q in exam} & {q.id for q in others}
+    assert not {q.question for q in exam} & {q.question for q in others}
+    assert [q.id for q in exam if not q.expected] == ["f11", "hf01", "hf02", "hf03"]  # f11: cookie rule outside the corpus
+    check_question_format(exam)
+
+
 def test_retrieval_comparison_never_measures_the_exam_by_default():
     spec = importlib.util.spec_from_file_location("compare_retrieval", EVAL_DIR.parent / "scripts" / "compare_retrieval.py")
     module = importlib.util.module_from_spec(spec)
@@ -153,6 +165,7 @@ def test_retrieval_comparison_never_measures_the_exam_by_default():
 
     assert "exam2" in module.SETS
     assert module.TUNING_SETS == ["v0", "v1", "v2", "author"]
+    assert not any("exam3" in name for name in module.SETS.values())
 
 
 # ---------------------------------------------------------------- human reviews (eval/rubric.md)

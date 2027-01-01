@@ -81,24 +81,28 @@ flowchart TD
 - **Réponses** : une relecture avec 4 verdicts, juste, partiel, faux et dangereux. En cas de doute, le plus sévère l'emporte (`eval/rubric.md`).
 - **Réglage et examen séparés** : les questions qui ont servi à régler le système donnent des chiffres optimistes. Seuls les examens portent sur des questions jamais vues.
 
-### Résultats sur des questions jamais vues
+### Résultats des examens
 
 | Examen | Recherche, hit@5 | Mode local (juste / partiel / faux / dangereux) | Mode distant |
 |---|---|---|---|
 | Examen final, 26 questions, une passe | 10 / 22 | 9 / 2 / 14 / 1 | 13 / 1 / 11 / 1 |
 | Examen 2, 28 questions, moyenne de 3 passes | local 15 / 24, distant 19 à 20 / 24 | 6,0 / 2,0 / 13,7 / 6,3 | 13,3 / 2,0 / 11,7 / 1,0 |
+| Examen 3, 28 questions, moyenne de 3 passes, version 2 | distant 20 à 21 / 24 | non mesuré | 12,3 / 10,3 / 2,7 / 2,7 |
 
-Sources : `docs/resultats.md`, section « Résultats » ; `eval/results_v5.md` ; `eval/results_v7.md`, sections 5 et 7.
+Sources : `docs/resultats.md`, section « Résultats » ; `eval/results_v5.md` ; `eval/results_v7.md`, sections 5 et 7 ; `eval/results_v11.md`, sections 5 et 6.
 
 **Ce que ces examens montrent :**
 - **Le mode local n'est pas fiable pour de vraies questions** : 6,3 réponses dangereuses sur 28 en moyenne.
-- **Le mode distant est meilleur, sans être sûr** : 1 réponse dangereuse sur 28 en moyenne, et 9,3 réponses justes sur les 24 questions de droit.
-- **La plupart des réponses fausses sont des refus prudents**, parfois alors que le bon article avait été trouvé.
+- **Le mode distant est meilleur, sans être sûr** : en moyenne 1 réponse dangereuse sur 28 à l'examen 2 et 2,7 à l'examen 3, avec 9,3 puis 8,3 réponses justes sur les 24 questions de droit.
+- **Aux deux premiers examens, la plupart des réponses fausses sont des refus prudents**, parfois alors que le bon article avait été trouvé.
+- **La recherche décide presque de tout** : à l'examen 3, 23 réponses sur 38 sont justes quand tous les articles attendus sont trouvés, aucune sur 11 quand il n'y en a aucun.
 - **Le sur-apprentissage est réel** : le hit@5 passe de 26 / 27 sur les questions de réglage à 10 / 22 à l'examen final.
 
 ### Version 2
 
-Le juge par extrait n'a pas encore passé d'examen. Une relecture partielle des 22 réponses qui changent donne 7 / 10 / 5 / 0, contre 5 / 4 / 12 / 1 avec l'ancien juge (`eval/results_v9.md`, section 7). Ces verdicts ont été préparés par une IA, avec un second relecteur IA à l'aveugle, puis **validés par l'auteur le 27/12/2026**. Ils portent sur une seule série de réponses et sur des questions de réglage. Seul un prochain examen donnera un chiffre officiel.
+**À l'examen 3, le juge par extrait réduit beaucoup les refus, mais il n'apporte pas plus de réponses justes** : surtout des réponses incomplètes, et plus de réponses dangereuses (`eval/results_v11.md`, section 6). Les verdicts ont été préparés par une IA, puis validés par l'auteur, sans second relecteur à l'aveugle.
+
+Avant l'examen, une relecture partielle des 22 réponses qui changent avait donné 7 / 10 / 5 / 0, contre 5 / 4 / 12 / 1 avec l'ancien juge (`eval/results_v9.md`, section 7). Ces verdicts ont été préparés par une IA, avec un second relecteur IA à l'aveugle, puis **validés par l'auteur le 27/12/2026**. Ils portaient sur une seule série de réponses et sur des questions de réglage : l'examen ne les a pas confirmés.
 
 ## 5. Limites
 

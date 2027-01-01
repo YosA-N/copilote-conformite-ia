@@ -22,6 +22,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+from compliance_copilot.cli import run
 from compliance_copilot.config import EVAL_DIR, INDEX_DIR, PROJECT_ROOT, load_settings
 from compliance_copilot.embeddings import make_embedder
 from compliance_copilot.evaluation import article_level, first_hit_rank, load_questions
@@ -154,9 +155,11 @@ def accepted(reference: dict, variant: dict, time_ratio: float) -> list[str]:
 
 def load_cases(settings) -> tuple[list[Case], dict[str, str], dict[str, str]]:
     """The cases, the text of every chunk, and the first paragraphs of the split articles."""
-    records = {(entry := json.loads(line))["id"]: entry for line in RECORDS.read_text(encoding="utf-8").splitlines()}
+    records = {(entry := json.loads(line))["id"]: entry for line in RECORDS.read_text(encoding="utf-8").splitlines() if line.strip()}
     questions = [(name, q) for name in SETS for q in load_questions(EVAL_DIR / f"{name}.jsonl") if q.expected]
     manifest = read_manifest(INDEX_DIR)
+    if manifest is None:
+        sys.exit("[ERREUR] L'index n'existe pas encore : lancez d'abord scripts\\build_index.py.")
     stored = open_collection(INDEX_DIR).get(include=["documents"])
     texts = dict(zip(stored["ids"], stored["documents"]))
     keyword_index = _keyword_index(INDEX_DIR, manifest)
@@ -231,4 +234,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(run(main))

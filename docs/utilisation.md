@@ -92,7 +92,7 @@ Limite : vérifier un extrait prouve que la phrase existe dans la loi, pas qu'el
 
 Comptez environ 40 secondes par question (jusqu'à 1 min 45 pour les longues listes) avec une carte graphique de 4 Go, ordinateur branché sur secteur (sur batterie, Windows peut brider la carte graphique et une réponse peut prendre plusieurs minutes).
 
-`scripts\answer_questions.py --version essai` pose les 10 questions de test et 2 questions hors sujet, puis enregistre les réponses brutes dans `eval/answers_essai.md` pour relecture. L'option `--questions` pose un autre fichier de questions, par exemple `--questions eval\questions_v1.jsonl --version essai_v1`. **Donnez toujours un nom de version nouveau** : sans l'option `--resume`, le script remplace le fichier du même nom, même si ses réponses ont été relues. Les versions existantes sont décrites dans [`eval/README.md`](../eval/README.md).
+`scripts\answer_questions.py --version essai` pose les 10 questions de test et 2 questions hors sujet, puis enregistre les réponses brutes dans `eval/answers_essai.md` pour relecture. L'option `--questions` pose un autre fichier de questions, par exemple `--questions eval\questions_v1.jsonl --version essai_v1`. **Donnez un nom de version nouveau** : si le fichier existe déjà, le script s'arrête sans rien modifier. `--resume` le complète (avec les mêmes questions), `--force` le remplace. Les versions existantes sont décrites dans [`eval/README.md`](../eval/README.md).
 
 ## Page web (sur votre ordinateur seulement)
 
@@ -106,6 +106,11 @@ Ajoutez `--no-browser` si vous ne voulez pas ouvrir le navigateur automatiquemen
 La page pose la question au même cœur que `ask.py`, avec les mêmes contrôles : elle n'ajoute aucune règle. Elle affiche la réponse sur la feuille principale, **les phrases exactes de la loi dans un volet flottant à droite** (avec aperçu au survol des citations et onglets par article), un lien EUR-Lex par article, les alertes, les notes officielles et l'avertissement juridique.
 
 - **Deux modes, au choix en haut de la page.** « En ligne, chez Groq » est choisi au départ, car il a donné de meilleures réponses à l'examen 2 : la question part alors sur Internet (voir [Mode distant](mode_distant.md)). « Sur cet ordinateur » est une démo hors ligne, aux réponses peu fiables. Ce choix ne change pas `.env`.
+- **Si Ollama tourne sur un autre ordinateur** (`OLLAMA_BASE_URL` changée), la page le dit : elle nomme cet ordinateur, prévient que la question y est envoyée, et refuse les données personnelles.
+- **Fiabilité affichée** : la page donne les résultats du dernier examen relu de chaque mode, sur l'accueil et sous chaque réponse.
+- **Aucune question ne part avant que le mode affiché soit confirmé.** Après un changement de mode, le bouton « Poser la question » attend la vérification (quelques secondes si l'état d'Ollama doit être relu).
+- **Une question à la fois** : si une réponse est déjà en cours dans un autre onglet, la page demande d'attendre.
+- **Une clé ajoutée ou corrigée dans `.env` est prise en compte** à la question suivante, sans relancer la page. Une variable définie dans le terminal garde la priorité.
 - **Visible de votre ordinateur seulement** : le serveur n'écoute que `127.0.0.1` (`localhost`), refuse tout lancement sur une adresse ouverte au réseau, bloque les requêtes venant d'autres sites (`Host` / `Origin` / `Sec-Fetch-Site`) et applique une politique `Content-Security-Policy` locale (`default-src 'self'`).
 - **Rien n'est gardé** : aucune question n'est enregistrée, aucune requête externe (police ou statistique) n'est faite par la page, et les réponses de l'API ne sont pas mises en cache (`Cache-Control: no-store`).
 - **La clé de l'API reste dans `.env`** : la page dit seulement si elle est présente.

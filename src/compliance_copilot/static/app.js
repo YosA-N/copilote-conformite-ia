@@ -7,7 +7,6 @@
   "use strict";
 
   const state = {
-    mode: "remote",
     busy: false,
     showPassages: false,
     statusData: null,
@@ -48,7 +47,9 @@
     homeWaitHint: document.getElementById("home-wait-hint"),
     charCounter: document.getElementById("char-counter"),
     homePrivacy: document.getElementById("home-privacy"),
+    homeReliability: document.getElementById("home-reliability"),
     homeChunkCount: document.getElementById("home-chunk-count"),
+    regGrid: document.getElementById("reg-grid"),
     examplesList: document.getElementById("examples-list"),
 
     waitQuestion: document.getElementById("wait-question"),
@@ -58,7 +59,6 @@
     waitProgressbar: document.getElementById("wait-progressbar"),
     waitProgressFill: document.getElementById("wait-progress-fill"),
     waitTimeline: document.getElementById("wait-timeline"),
-    waitStepGen: document.getElementById("wait-step-gen"),
     waitPrivacy: document.getElementById("wait-privacy"),
 
     resultStage: document.getElementById("result-stage"),
@@ -68,6 +68,7 @@
     summaryCapsule: document.getElementById("summary-capsule"),
     summaryItems: document.getElementById("summary-items"),
     btnToggleLaw: document.getElementById("btn-toggle-law"),
+    resultCaution: document.getElementById("result-caution"),
     refusalBox: document.getElementById("refusal-box"),
     refusalTitle: document.getElementById("refusal-title"),
     refusalExplanation: document.getElementById("refusal-explanation"),
@@ -146,18 +147,20 @@
 
   function setBusy(busy) {
     state.busy = busy;
-    els.modeRemote.disabled = busy;
-    els.modeLocal.disabled = busy;
-    els.submitBtn.disabled = busy;
-    els.questionInput.disabled = busy;
-    els.togglePassages.disabled = busy;
+    refreshControls();
   }
 
   function showBanner(title, message, options) {
     els.globalBannerTitle.textContent = title;
     els.globalBannerMessage.textContent = message;
     els.globalBannerActions.replaceChildren();
-    if (options && options.offerLocal && state.mode === "remote") {
+    if (options && options.offerRetry) {
+      const retryBtn = el("button", "btn-subtle", "Réessayer");
+      retryBtn.type = "button";
+      retryBtn.addEventListener("click", () => modeControl.select(modeControl.view().mode));
+      els.globalBannerActions.appendChild(retryBtn);
+    }
+    if (options && options.offerLocal && modeControl.view().mode === "remote") {
       const btn = el("button", "btn-subtle", "Passer sur cet ordinateur");
       btn.type = "button";
       btn.addEventListener("click", () => {
@@ -186,61 +189,105 @@
   }
 
   /* ------------------------------------------------------------
-   * Status & Mode switching
+   * Status & Mode switching (rules in mode.js: the mode shown is always the mode used)
    * ------------------------------------------------------------ */
-  async function loadStatus(mode) {
-    try {
+  const modeControl = window.createModeControl({
+    initial: "remote",
+    fetchStatus: async (mode) => {
       const res = await fetch(`/api/status?mode=${encodeURIComponent(mode)}`, {
         headers: { Accept: "application/json" },
       });
-      const data = await res.json();
-      if (data.kind === "config_error") {
-        showBanner(data.title, data.message, { lockPage: true });
-        els.viewHome.hidden = true;
-        els.viewWait.hidden = true;
-        els.viewResult.hidden = true;
-        return;
-      }
-      if (data.kind === "error") {
-        showBanner(data.title, data.message);
-        return;
-      }
-      hideBanner();
-      state.statusData = data;
-      renderStatus(data);
-    } catch (_err) {
-      showBanner(
-        "Le serveur local ne répond plus",
-        "Vérifiez que scripts\\app.py est toujours lancé dans votre terminal."
-      );
-    }
+      return res.json();
+    },
+    onChange: renderMode,
+  });
+
+  function refreshControls() {
+    const canAsk = modeControl.view().canAsk && !state.busy;
+    els.modeRemote.disabled = state.busy;
+    els.modeLocal.disabled = state.busy;
+    els.questionInput.disabled = state.busy;
+    els.togglePassages.disabled = state.busy;
+    els.submitBtn.disabled = !canAsk;
+    els.examplesList.querySelectorAll("button").forEach((btn) => {
+      btn.disabled = !canAsk;
+    });
   }
 
-  function renderStatus(data) {
-    const isRemote = data.mode === "remote";
+  // A wrong setting in .env: nothing works before it is corrected, the home page stays hidden.
+  function isLocked() {
+    const { error } = modeControl.view();
+    return Boolean(error) && error.kind === "config_error";
+  }
+
+  function renderMode(view) {
+    const isRemote = view.mode === "remote";
     els.modeRemote.setAttribute("aria-pressed", String(isRemote));
     els.modeLocal.setAttribute("aria-pressed", String(!isRemote));
-    els.modeRemote.textContent = data.remote_label;
-    els.modeLocal.textContent = data.local_label;
-
     els.homeModeTag.textContent = isRemote
       ? "Mode en ligne recommandé"
       : "Démo hors ligne : réponses peu fiables";
+    els.modeCaption.textContent = isRemote
+      ? "Recommandé. La question part sur Internet."
+      : "Démo hors ligne : réponses peu fiables.";
+
+    if (view.phase === "ready") {
+      hideBanner();
+      state.statusData = view.status;
+      renderStatus(view.status);
+      if (els.viewHome.hidden && els.viewWait.hidden && els.viewResult.hidden) showView("home");
+    } else {
+      const checking = view.phase === "checking";
+      els.homePrivacy.textContent = checking
+        ? "Vérification du mode choisi : aucune question ne peut partir avant la fin."
+        : "Mode non vérifié : aucune question ne peut partir.";
+      els.homeWaitHint.textContent = checking ? "Vérification en cours…" : "Mode non vérifié";
+      els.statusPillText.textContent = checking ? "Vérification…" : "À vérifier";
+      els.statusDot.classList.add("is-warn");
+      if (!checking) renderModeFailure(view.error);
+    }
+    refreshControls();
+  }
+
+  function renderModeFailure(error) {
+    if (error && error.kind === "config_error") {
+      showView("none"); // also hides the floating dock and the citation popover
+      showBanner(error.title, error.message, { lockPage: true, offerRetry: true });
+      return;
+    }
+    showBanner(
+      (error && error.title) || "Le serveur local ne répond plus",
+      (error && error.message) || "Vérifiez que scripts/app.py est toujours lancé dans votre terminal, puis réessayez.",
+      { offerRetry: true }
+    );
+  }
+
+  function renderStatus(data) {
+    els.modeRemote.textContent = data.remote_label;
+    els.modeLocal.textContent = data.local_label;
     els.homeWaitHint.textContent = data.usual_wait;
     els.homePrivacy.textContent = data.notice;
+    els.homeReliability.textContent = data.caution;
     els.waitPrivacy.textContent = data.notice;
     els.waitUsual.textContent = data.usual_wait;
-    els.waitStepGen.textContent = isRemote ? "~4 s, chez Groq" : "~18 s, local";
+    document.querySelectorAll("[data-search-place]").forEach((place) => { place.textContent = data.search_place; });
+    if (!data.remote && data.ollama_elsewhere) { // not offline: the question goes to the other computer
+      els.homeModeTag.textContent = "Démo : réponses peu fiables";
+      els.modeCaption.textContent = "Démo : réponses peu fiables. La question part vers un autre ordinateur.";
+    }
     els.homeChunkCount.textContent = data.chunk_count
       ? `${data.chunk_count} passages`
       : "Index à préparer";
     els.questionInput.maxLength = data.max_question_chars || 600;
     updateCharCounter();
-
-    els.modeCaption.textContent = isRemote
-      ? "Recommandé. La question part sur Internet."
-      : "Démo hors ligne : réponses peu fiables.";
     els.reliabilityText.textContent = data.reliability;
+
+    els.regGrid.replaceChildren();
+    data.regulations.forEach((regulation) => {
+      const tile = el("div", "reg-tile");
+      tile.append(el("h3", "", regulation.name), el("p", "", regulation.detail));
+      els.regGrid.appendChild(tile);
+    });
 
     els.readinessList.replaceChildren();
     let allOk = true;
@@ -268,16 +315,17 @@
   }
 
   function switchMode(newMode) {
-    if (state.busy || state.mode === newMode) return;
-    state.mode = newMode;
-    loadStatus(newMode);
+    const view = modeControl.view();
+    if (state.busy || (view.mode === newMode && view.phase !== "failed")) return;
+    modeControl.select(newMode);
   }
 
   /* ------------------------------------------------------------
-   * Dynamic Wait (~45 s) animation
+   * Wait: the steps of the chosen mode (from the server), with an estimate of the current one
    * ------------------------------------------------------------ */
   function startWait(question) {
     els.waitQuestion.textContent = frenchPunct(question);
+    renderWaitSteps();
     state.waitStartMs = Date.now();
     updateWaitProgress(0);
     showView("wait");
@@ -295,31 +343,39 @@
     }
   }
 
+  function renderWaitSteps() {
+    els.waitTimeline.replaceChildren();
+    state.statusData.steps.forEach((step) => {
+      const li = el("li", "is-todo");
+      const row = el("div", "tl-row");
+      row.append(el("strong", "", step.title), el("span", "", step.usual));
+      li.append(row, el("p", "", step.detail));
+      els.waitTimeline.appendChild(li);
+    });
+  }
+
+  // The server gives no news while it works: the current step is an estimate from the usual times, and says so. The last
+  // step (the checks) is never announced: only the answer proves that it is over.
   function updateWaitProgress(sec) {
+    const steps = state.statusData.steps;
+    const total = steps.reduce((sum, step) => sum + step.seconds, 0);
+    const pct = Math.min(94, Math.max(8, Math.round((sec / total) * 92)));
     els.waitElapsed.textContent = `${sec} s écoulées`;
-    const pct = Math.min(94, Math.max(8, Math.round((sec / 45) * 92)));
     els.waitProgressbar.setAttribute("aria-valuenow", String(pct));
     els.waitProgressFill.style.width = `${pct}%`;
 
-    let activeStep = 0;
-    let label = "Étape 1 sur 4 : repérage des termes juridiques";
-    if (sec >= 3 && sec < 34) {
-      activeStep = 1;
-      label = "Étape 2 sur 4 : recherche dans les 763 passages";
-    } else if (sec >= 34 && sec < 43) {
-      activeStep = 2;
-      label = "Étape 3 sur 4 : recopie des phrases exactes et rédaction";
-    } else if (sec >= 43) {
-      activeStep = 3;
-      label = "Étape 4 sur 4 : contrôle mot pour mot par le code";
+    let active = 0;
+    let end = steps[0].seconds;
+    while (active < steps.length - 2 && sec >= end) {
+      active += 1;
+      end += steps[active].seconds;
     }
-    els.waitStageLabel.textContent = label;
-
-    els.waitTimeline.querySelectorAll("li").forEach((li) => {
-      const idx = Number(li.dataset.step);
-      li.classList.toggle("is-done", idx < activeStep);
-      li.classList.toggle("is-now", idx === activeStep);
-      li.classList.toggle("is-todo", idx > activeStep);
+    const label = `Étape probable, ${active + 1} sur ${steps.length} : ${steps[active].title}`;
+    if (els.waitStageLabel.textContent !== label) els.waitStageLabel.textContent = label; // read aloud at each change only
+    els.waitTimeline.querySelectorAll("li").forEach((li, idx) => {
+      li.classList.toggle("is-done", idx < active);
+      li.classList.toggle("is-now", idx === active);
+      li.classList.toggle("is-todo", idx > active);
     });
   }
 
@@ -327,6 +383,8 @@
    * Ask question
    * ------------------------------------------------------------ */
   async function submitQuestion(rawQuestion) {
+    const { mode, canAsk } = modeControl.view();
+    if (state.busy || !canAsk) return; // nothing leaves before the mode shown is confirmed
     const question = rawQuestion.trim();
     if (!question) {
       showBanner("Écrivez d'abord une question", "Écrivez d'abord une question.");
@@ -346,7 +404,7 @@
           "Content-Type": "application/json",
           Accept: "application/json",
         },
-        body: JSON.stringify({ question, mode: state.mode }),
+        body: JSON.stringify({ question, mode }),
       });
       const data = await res.json();
       stopWaitTimer();
@@ -359,7 +417,7 @@
       }
       if (data.kind === "error") {
         showView("home");
-        showBanner(data.title, data.message, { offerLocal: state.mode === "remote" });
+        showBanner(data.title, data.message, { offerLocal: Boolean(data.offer_local) });
         return;
       }
       if (data.kind === "answer") {
@@ -376,7 +434,7 @@
       showView("home");
       showBanner(
         "Le serveur local ne répond plus",
-        "Vérifiez que scripts\\app.py est toujours lancé dans votre terminal."
+        "Vérifiez que scripts/app.py est toujours lancé dans votre terminal."
       );
     }
   }
@@ -388,6 +446,8 @@
     els.resultQuestion.textContent = frenchPunct(data.question);
     els.resultDisclaimer.textContent = data.disclaimer;
     els.resultMeta.textContent = `${data.signature} ${data.times}`;
+
+    els.resultCaution.textContent = data.caution;
 
     const isRefusal = Boolean(data.refusal);
     els.resultSheetLabel.textContent = isRefusal ? "Aucune réponse affichée" : "Réponse du copilote";
@@ -409,7 +469,7 @@
       const s = data.stats;
       const regs = s.regulations.length ? ` (${s.regulations.join(" et ")})` : "";
       const artSpan = el("span");
-      const artStrong = el("strong", "", `${s.cited_count} ${s.cited_count > 1 ? "articles" : "article"}`);
+      const artStrong = el("strong", "", s.cited_label);
       artSpan.append(artStrong, regs);
       els.summaryItems.appendChild(artSpan);
 
@@ -573,6 +633,8 @@
       tab.type = "button";
       tab.setAttribute("role", "tab");
       tab.dataset.tabSource = String(src.number);
+      tab.id = `tab-${src.number}`;
+      tab.setAttribute("aria-controls", "inspector-body");
       tab.addEventListener("click", () => selectSource(src.number, true));
       els.inspectorTabs.appendChild(tab);
     });
@@ -582,6 +644,8 @@
       allTab.type = "button";
       allTab.setAttribute("role", "tab");
       allTab.dataset.tabSource = "all";
+      allTab.id = "tab-all";
+      allTab.setAttribute("aria-controls", "inspector-body");
       allTab.addEventListener("click", () => selectSource("all", false));
       els.inspectorTabs.appendChild(allTab);
     }
@@ -613,8 +677,9 @@
           if (ex.folded) {
             const details = el("details", "law-quote-fold");
             const summary = el("summary");
-            summary.append(document.createTextNode(`« ${ex.preview} » […]`));
-            summary.appendChild(el("span", "fold-cta", `Lire l'extrait entier (${ex.word_count} mots)`));
+            summary.appendChild(el("span", "fold-preview", `« ${ex.preview} […] »`));
+            summary.appendChild(el("span", "fold-cta fold-open", `Lire l'extrait entier (${ex.word_count} mots)`));
+            summary.appendChild(el("span", "fold-cta fold-close", "Replier l'extrait"));
             details.appendChild(summary);
             details.appendChild(el("blockquote", "law-quote", `« ${ex.text} »`));
             section.appendChild(details);
@@ -645,8 +710,12 @@
 
     // Update tabs
     els.inspectorTabs.querySelectorAll(".inspector-tab").forEach((tab) => {
-      tab.setAttribute("aria-selected", String(tab.dataset.tabSource === String(target)));
+      const selected = tab.dataset.tabSource === String(target);
+      tab.setAttribute("aria-selected", String(selected));
+      tab.tabIndex = selected ? 0 : -1; // Tab enters the list once, then the arrows move inside it
     });
+    els.inspectorBody.setAttribute("aria-labelledby", `tab-${target}`);
+    els.inspectorBody.scrollTop = 0;
 
     // Render body
     els.inspectorBody.replaceChildren();
@@ -700,8 +769,8 @@
     state.lawOpen = open;
     els.resultStage.classList.toggle("law-collapsed", !open);
     els.btnToggleLaw.setAttribute("aria-expanded", String(open));
-    els.btnToggleLaw.textContent = open ? "Masquer la loi" : "Vérifier dans la loi";
-    els.bottomDockLaw.textContent = open ? "Masquer la loi" : "Voir la loi";
+    els.btnToggleLaw.textContent = open ? "Masquer la loi" : "Afficher la loi";
+    els.bottomDockLaw.textContent = open ? "Masquer la loi" : "Afficher la loi";
     updateBottomDockVisibility();
   }
 
@@ -796,7 +865,10 @@
     document.body.classList.toggle("dock-visible", shouldShow);
   }
 
-  window.addEventListener("scroll", updateBottomDockVisibility, { passive: true });
+  window.addEventListener("scroll", () => {
+    updateBottomDockVisibility();
+    hideCitePopover(); // it is placed on the screen, not in the text
+  }, { passive: true });
 
   /* ------------------------------------------------------------
    * Status popover helpers & events
@@ -814,7 +886,7 @@
 
   els.brandHome.addEventListener("click", (ev) => {
     ev.preventDefault();
-    if (!state.busy) showView("home");
+    if (!state.busy && !isLocked()) showView("home");
   });
   els.modeRemote.addEventListener("click", () => switchMode("remote"));
   els.modeLocal.addEventListener("click", () => switchMode("local"));
@@ -867,6 +939,18 @@
     els.questionInput.focus();
   });
 
+  els.inspectorTabs.addEventListener("keydown", (ev) => {
+    const tabs = [...els.inspectorTabs.querySelectorAll(".inspector-tab")];
+    const at = tabs.indexOf(document.activeElement);
+    const next = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: tabs.length - 1 }[ev.key];
+    if (at < 0 || next === undefined) return;
+    ev.preventDefault();
+    const tab = tabs[(next + tabs.length) % tabs.length];
+    const source = tab.dataset.tabSource;
+    selectSource(source === "all" ? "all" : Number(source), false);
+    tab.focus();
+  });
+
   els.btnPrevSource.addEventListener("click", () => {
     if (!state.currentResult) return;
     const sources = state.currentResult.sources || [];
@@ -899,5 +983,5 @@
   });
 
   // Boot
-  loadStatus(state.mode);
+  modeControl.select("remote");
 })();

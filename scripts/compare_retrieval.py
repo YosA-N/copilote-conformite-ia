@@ -18,6 +18,7 @@ import json
 import sys
 from pathlib import Path
 
+from compliance_copilot.cli import run
 from compliance_copilot.config import EVAL_DIR, INDEX_DIR, load_settings
 from compliance_copilot.embeddings import EmbeddingError, make_embedder
 from compliance_copilot.evaluation import article_level, first_hit_rank, hit_at_k, load_questions
@@ -79,9 +80,10 @@ class CachedEmbedder:
 
 
 def spread(values: list) -> str:
-    """'11' if every run gave 11, '11–12' if the runs differ."""
-    shown = sorted({str(value) for value in values}, key=lambda value: (len(value), value))
-    return shown[0] if len(shown) == 1 else f"{shown[0]}–{shown[-1]}"
+    """'11' if every run gave 11, '11–12' if the runs differ, '11–12 ou —' if one of them found nothing."""
+    numbers = sorted({value for value in values if value != "—"})
+    parts = ["–".join(str(n) for n in dict.fromkeys((numbers[0], numbers[-1])))] if numbers else []
+    return " ou ".join(parts + (["—"] if "—" in values else []))
 
 
 def main() -> int:
@@ -175,4 +177,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(run(main))

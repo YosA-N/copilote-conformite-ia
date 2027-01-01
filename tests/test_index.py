@@ -121,3 +121,19 @@ def test_a_rebuilt_index_is_searched_with_its_new_vectors(chunks_file, index_dir
     build_index(chunks_file, index_dir, fake_embedder)
 
     assert "gdpr:art_37" not in [r.id for r in search("désignation délégué", index_dir, fake_embedder, k=6)]
+
+
+def test_an_empty_vector_never_wins_and_gives_no_warning(monkeypatch):
+    import numpy as np
+
+    from compliance_copilot import index
+
+    class Collection:
+        def get(self, include):
+            return {"ids": ["empty", "close", "far"], "embeddings": [[0.0, 0.0], [2.0, 0.0], [0.0, 3.0]]}
+
+    monkeypatch.setattr(index, "open_collection", lambda folder: Collection())
+    manifest = {"corpus_sha256": "x", "embedding_model": "m", "built_at": "empty-vector-test"}
+    with np.errstate(all="raise"):
+        found = index.closest_chunks([1.0, 0.0], "folder", manifest, 3)
+    assert list(found) == ["close", "empty", "far"] and found["close"] == 1.0 and found["empty"] == 0.0

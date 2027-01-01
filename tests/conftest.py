@@ -23,7 +23,7 @@ def no_network(monkeypatch):
     """No test may reach the network (Groq, Ollama…): a connection attempt fails at once, with its address.
 
     One exception, which never leaves the process: on Windows, Python itself builds socket.socketpair() (used by asyncio,
-    hence by Streamlit) by connecting two sockets of the same process through the loopback address."""
+    hence by the web server) by connecting two sockets of the same process through the loopback address."""
     connect = socket.socket.connect
 
     def refuse(self, address):
@@ -43,6 +43,7 @@ class FakeEmbedder:
     """
 
     DIMENSIONS = 256
+    remote = False
 
     def __init__(self, model: str = "fake-embedder"):
         self.model = model

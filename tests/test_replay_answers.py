@@ -130,3 +130,21 @@ def test_the_backend_of_the_recorded_run_must_be_given(monkeypatch, capsys):
         replay_answers.main()
 
     assert "--backend" in capsys.readouterr().err
+
+
+def test_a_blank_line_in_the_corpus_is_ignored(tmp_path):
+    path = tmp_path / "chunks.jsonl"
+    path.write_text(json.dumps(CHUNK, ensure_ascii=False) + "\n\n", encoding="utf-8")
+
+    assert list(replay_answers.load_chunks(path)) == [CHUNK["id"]]
+
+
+def test_a_replay_never_replaces_an_existing_answers_file(tmp_path, monkeypatch, capsys):
+    (tmp_path / "answers_v9b.md").write_text("answers already reviewed", encoding="utf-8")
+    monkeypatch.setattr(replay_answers, "EVAL_DIR", tmp_path)
+    monkeypatch.setattr(sys, "argv", ["replay_answers.py", "--from", "v9a", "--judge", "off", "--backend", "openai", "--version", "v9b",
+                                      "--questions", "q.jsonl"])
+
+    assert replay_answers.main() == 1
+    assert "--force" in capsys.readouterr().out
+    assert (tmp_path / "answers_v9b.md").read_text(encoding="utf-8") == "answers already reviewed"

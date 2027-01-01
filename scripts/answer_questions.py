@@ -4,6 +4,7 @@ The answers are written as they come, without any change, so that a person can r
 The same pipeline as scripts/ask.py is used. Run scripts/build_index.py first.
 The file is rewritten after every answer, so that nothing is lost if the run stops (for example when the
 quota of an API is used up); --resume then keeps the answers already in the file and asks the other questions.
+An existing file is never replaced without --resume or --force.
 With --record, what the model was given and wrote is also saved to eval/runs/answers_<version>.jsonl, so that
 scripts/replay_answers.py can replay the same generations with another relevance check (judge), without asking the model again.
 
@@ -23,12 +24,12 @@ import urllib.request
 from datetime import datetime
 from pathlib import Path
 
+from compliance_copilot.cli import run
 from compliance_copilot.config import EVAL_DIR, LLM_BACKENDS, Settings, load_settings
-from compliance_copilot.copilot import apply_overrides, make_copilot
-from compliance_copilot.embeddings import EmbeddingError
+from compliance_copilot.copilot import COPILOT_ERRORS, apply_overrides, make_copilot
 from compliance_copilot.evaluation import describe_reference, first_hit_rank, load_questions
-from compliance_copilot.index import IndexNotReadyError
-from compliance_copilot.llm import LLMError
+from compliance_copilot.llm import api_reasoning_effort
+from compliance_copilot.privacy import PersonalDataError
 from compliance_copilot.rag import ABSTENTION, ANSWER_RESERVE_TOKENS, RagAnswer, render_footer
 from compliance_copilot.rerank import resolve_search
 from compliance_copilot.sources import SOURCES
@@ -201,6 +202,24 @@ def previous_answers(text: str) -> dict[str, tuple[str, list[str]]]:
     return answers
 
 
+def refused_overwrite(paths: list[Path], resume: bool, force: bool) -> str:
+    """Why the run must not start: it would replace a file that exists; empty if it may."""
+    existing = [path for path in paths if path.exists()]
+    if resume or force or not existing:
+        return ""
+    return (f"{' et '.join(path.name for path in existing)} existe déjà : rien n'a été modifié. Choisissez un autre nom avec --version, "
+            "ajoutez --resume pour le compléter, ou --force pour le remplacer.")
+
+
+def dropped_answers(previous: dict, questions: list) -> str:
+    """Why --resume must not start: the file holds answers to questions that are not asked now, and they would be lost."""
+    lost = [id_ for id_ in previous if id_ not in {question.id for question in questions}]
+    if not lost:
+        return ""
+    return (f"Le fichier contient des réponses à d'autres questions ({', '.join(lost)}), qui seraient perdues : rien n'a été modifié. "
+            "Donnez les mêmes questions qu'au premier lancement, ou un autre nom avec --version.")
+
+
 def generation_line(settings: Settings) -> str:
     if settings.llm_backend == "ollama":
         if settings.llm_num_gpu is None:
@@ -213,7 +232,7 @@ def generation_line(settings: Settings) -> str:
             f"{settings.llm_max_tokens} tokens au plus par réponse, dont {ANSWER_RESERVE_TOKENS} gardés pour la réponse (recopie des "
             f"extraits arrêtée après {settings.llm_max_tokens - ANSWER_RESERVE_TOKENS} tokens si la réponse n'a pas commencé)"
         )
-    effort = settings.llm_api_reasoning_effort
+    effort = api_reasoning_effort(settings)  # what is really sent, not only what .env says
     return (
         f"- Génération : `{settings.generation_model}` via l'API compatible OpenAI {settings.llm_api_base_url} (expérience de la "
         "séance 7, questions de test seulement ; modèle tel que servi par l'API à la date ci-dessus) — température "
@@ -286,8 +305,14 @@ def main() -> int:
                         help="garder les réponses déjà dans le fichier et ne poser que les questions qui manquent")
     parser.add_argument("--record", action="store_true",
                         help="enregistrer aussi les passages et le texte du modèle dans eval/runs/answers_<version>.jsonl (pour replay_answers.py)")
+    parser.add_argument("--force", action="store_true", help="remplacer le fichier de réponses s'il existe déjà")
     args = parser.parse_args()
     output = EVAL_DIR / f"answers_{args.version}.md"
+    record_path = RUNS_DIR / f"answers_{args.version}.jsonl"
+    problem = refused_overwrite([output, record_path] if args.record else [output], args.resume, args.force)
+    if problem:
+        print(f"[ERREUR] {problem}")
+        return 1
 
     settings = apply_overrides(load_settings(), args.backend, args.model)
     if args.reasoning_effort is not None:
@@ -298,7 +323,11 @@ def main() -> int:
     if settings.remote:
         print(f"[API] Modèle distant {settings.generation_model} ({settings.llm_api_base_url}) : questions de test seulement, "
               "aucune donnée personnelle.", flush=True)
-    copilot = make_copilot(settings)
+    try:
+        copilot = make_copilot(settings)
+    except COPILOT_ERRORS as error:
+        print(f"[ERREUR] {error}")
+        return 1
     wanted = {id_.strip() for id_ in args.ids.split(",") if id_.strip()} if args.ids else None
     question_sets = [(path, [q for q in load_questions(path) if wanted is None or q.id in wanted]) for path in args.questions]
     if wanted is not None:
@@ -310,12 +339,15 @@ def main() -> int:
     questions = [question for _, loaded in question_sets for question in loaded]
 
     previous = previous_answers(output.read_text(encoding="utf-8")) if args.resume and output.exists() else {}
+    problem = dropped_answers(previous, questions)
+    if problem:
+        print(f"[ERREUR] {problem}")
+        return 1
     kept = {question.id: previous[question.id] for question in questions if question.id in previous}
     if args.resume:
         print(f"[REPRISE] {len(kept)} réponse(s) conservée(s) de eval\\{output.name}, {len(questions) - len(kept)} à générer", flush=True)
     rows = {id_: row for id_, (row, _) in kept.items()}
     sections = {id_: lines for id_, (_, lines) in kept.items()}
-    record_path = RUNS_DIR / f"answers_{args.version}.jsonl"
     records = {id_: entry for id_, entry in load_records(record_path).items() if id_ in kept} if args.record else {}
     if args.record and len(records) < len(kept):
         print(f"[ATTENTION] {len(kept) - len(records)} réponse(s) conservée(s) sans génération enregistrée : elles ne pourront pas être rejouées.")
@@ -335,7 +367,7 @@ def main() -> int:
         print(f"{question.id} : {question.question}", flush=True)
         try:
             answer = copilot.ask(question.question)
-        except (IndexNotReadyError, EmbeddingError, LLMError) as error:
+        except (*COPILOT_ERRORS, PersonalDataError) as error:
             print(f"[ERREUR] {error}")
             if rows:
                 print(f"[INFO] {len(rows)} réponse(s) déjà écrite(s) dans eval\\{output.name} : relancez avec --resume pour continuer.")
@@ -355,4 +387,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(run(main))

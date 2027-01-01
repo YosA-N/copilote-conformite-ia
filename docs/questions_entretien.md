@@ -50,7 +50,7 @@ Un deuxième appel au modèle, qui dit si les extraits répondent à la question
 En deux temps. Pour la recherche, le hit@5 : le bon article est-il dans les 5 passages ? Pour les réponses, une relecture avec quatre verdicts : juste, partielle, fausse, dangereuse. En cas de doute, on garde le plus sévère.
 
 **14. Quels sont vos résultats ?**
-Au dernier examen terminé, 28 questions neuves posées 3 fois : en moyenne 13,3 réponses justes et 1 dangereuse en mode distant, contre 6 justes et 6,3 dangereuses en mode local. Le mode local n'est donc pas fiable. Un troisième examen est en cours sur la version 2.
+À l'examen 2, 28 questions neuves posées 3 fois : en moyenne 13,3 réponses justes et 1 dangereuse en mode distant, contre 6 justes et 6,3 dangereuses en mode local. Le mode local n'est donc pas fiable. Un troisième examen, sur la version 2 du mode distant, a donné 12,3 réponses justes et 2,7 dangereuses : elle refuse beaucoup moins, mais elle ne répond pas mieux. Le problème principal est la recherche du bon article.
 
 **15. Qu'est-ce que le sur-apprentissage dans ce projet ?**
 Le système était réglé sur les mêmes questions que celles qui le mesuraient. Le bon article était trouvé 26 fois sur 27 sur ces questions, mais 10 fois sur 22 sur des questions neuves. Depuis, chaque examen utilise des questions jamais vues et une configuration figée avant.

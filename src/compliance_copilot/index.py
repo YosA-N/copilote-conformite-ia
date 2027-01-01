@@ -21,15 +21,15 @@ import chromadb
 import numpy as np
 from chromadb.config import Settings as ChromaSettings
 
+from compliance_copilot.config import LEXICON_TARGETS, SEARCH_MODES
 from compliance_copilot.embeddings import Embedder
 from compliance_copilot.lexical import BM25, reciprocal_rank_fusion
 from compliance_copilot.lexicon import expand_query
+from compliance_copilot.privacy import refuse_personal_data
 
 COLLECTION_NAME = "chunks"
 MANIFEST_NAME = "manifest.json"
 BATCH_SIZE = 16  # chunks sent to the embedding model at once
-SEARCH_MODES = ("vector", "hybrid")
-LEXICON_TARGETS = ("off", "keywords", "all")
 HYBRID_CANDIDATES = 50  # chunks taken from each ranking before fusion
 _KEYWORD_INDEXES: dict[tuple, BM25] = {}
 _FIRST_PARAGRAPHS: dict[tuple, dict[str, str]] = {}
@@ -145,7 +145,9 @@ def _unit_vectors(index_dir: Path, manifest: dict) -> tuple[list[str], np.ndarra
         stored = open_collection(index_dir).get(include=["embeddings"])
         order = sorted(range(len(stored["ids"])), key=lambda i: stored["ids"][i])
         vectors = np.asarray(stored["embeddings"], dtype=np.float64)[order]
-        _VECTORS[key] = ([stored["ids"][i] for i in order], vectors / np.linalg.norm(vectors, axis=1, keepdims=True))
+        lengths = np.linalg.norm(vectors, axis=1, keepdims=True)
+        lengths[lengths == 0] = 1.0  # an empty vector is close to nothing: similarity 0
+        _VECTORS[key] = ([stored["ids"][i] for i in order], vectors / lengths)
     return _VECTORS[key]
 
 
@@ -259,6 +261,7 @@ def search(
     terms = f" ({' ; '.join(extra_terms)})" if extra_terms else ""  # query rewriting (compliance_copilot.rewrite)
     expanded = (expand_query(question) if lexicon != "off" else question) + terms
     semantic = (expand_query(question) if lexicon == "all" else question) + terms
+    refuse_personal_data(question, embedder)  # Ollama may run on another computer: nothing leaves before this check
     vector = embedder.embed([semantic])[0]
     collection = open_collection(index_dir)
 
