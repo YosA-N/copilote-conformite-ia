@@ -1,6 +1,7 @@
 """The optional reranker: off by default, nothing imported then (the copilot runs without torch), and when a
 reranker is given, the candidates of the search are reordered by its scores before the per-article limit."""
 
+import contextlib
 import subprocess
 import sys
 from dataclasses import replace
@@ -181,3 +182,35 @@ def test_switch_mode_reads_auto_on_off(monkeypatch):
         assert "auto, on ou off" in str(error)
     else:
         raise AssertionError("ValueError expected")
+
+
+# ---------------------------------------------------------------- speed: texts of similar lengths together (01/01/2027)
+
+
+def test_texts_are_computed_by_length_and_each_score_returns_to_its_text():
+    batches = []
+
+    class Logits(list):
+        def view(self, _):
+            return self
+
+        def float(self):
+            return self
+
+        def tolist(self):
+            return list(self)
+
+    def tokenizer(questions, texts, **options):
+        assert questions == ["la question"] * len(texts) and options["max_length"] == 512 and options["truncation"]
+        batches.append([len(text) for text in texts])
+        return {"texts": texts}
+
+    reranker = CrossEncoderReranker(batch_size=2)
+    reranker._torch = SimpleNamespace(inference_mode=contextlib.nullcontext)
+    reranker._tokenizer = tokenizer
+    reranker._network = lambda texts: SimpleNamespace(logits=Logits(float(text.split()[0]) for text in texts))  # score: its own number
+    texts = ["1 " + "a" * 90, "2 b", "3 " + "c" * 50, "4 " + "d" * 89, "5 e"]
+
+    assert reranker.score("la question", texts) == [1.0, 2.0, 3.0, 4.0, 5.0]
+    assert batches == [[3, 3], [52, 91], [92]]  # each text once, the lengths side by side
+    assert texts[0].startswith("1 ") and reranker.score("la question", []) == []  # the caller's list is not reordered

@@ -2,6 +2,7 @@
 
 import math
 import os
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -9,7 +10,7 @@ from dotenv import load_dotenv
 
 from compliance_copilot.net import on_this_computer
 
-DEFAULT_OLLAMA_BASE_URL = "http://localhost:11434"
+DEFAULT_OLLAMA_BASE_URL = "http://127.0.0.1:11434"
 DEFAULT_API_BASE_URL = "https://api.groq.com/openai/v1"  # remote mode (optional): the copilot stays local by default
 DEFAULT_API_MODEL = "qwen/qwen3.8-27b"  # remote model retained in session 7 (eval/results_v3.md); preview at Groq
 DEFAULT_API_KEY_ENV = "GROQ_API_KEY"  # the NAME of the variable that holds the key, never the key itself
@@ -107,6 +108,13 @@ def _text(name: str, default: str) -> str:
     return os.getenv(name, "").strip() or default
 
 
+def _ollama_url() -> str:
+    """OLLAMA_BASE_URL, with 127.0.0.1 in place of « localhost »: Windows tries ::1 first, where Ollama does not listen, and
+    loses 2 s at each call (measured on 01/01/2027). Both names mean this computer."""
+    url = _text("OLLAMA_BASE_URL", DEFAULT_OLLAMA_BASE_URL).rstrip("/")
+    return re.sub(r"^(https?://)localhost(?=[:/]|$)", r"\g<1>127.0.0.1", url, flags=re.IGNORECASE)
+
+
 def _choice(name: str, default: str, allowed: tuple[str, ...], same_meaning: dict[str, str] | None = None) -> str:
     """One of the allowed words, in small letters; anything else is refused with a clear message."""
     written = _text(name, default).lower()
@@ -150,7 +158,7 @@ def load_settings() -> Settings:
     """Load settings from .env (if present), falling back to the defaults above. SettingsError if a value cannot be used."""
     load_dotenv()
     return Settings(
-        ollama_base_url=_text("OLLAMA_BASE_URL", DEFAULT_OLLAMA_BASE_URL).rstrip("/"),
+        ollama_base_url=_ollama_url(),
         llm_model=_text("LLM_MODEL", DEFAULT_LLM_MODEL),
         embedding_model=_text("EMBEDDING_MODEL", DEFAULT_EMBEDDING_MODEL),
         index_embedding_device=_choice("INDEX_EMBEDDING_DEVICE", "gpu", DEVICES),

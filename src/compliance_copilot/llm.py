@@ -135,7 +135,7 @@ class OllamaChatModel:
                  should_stop: StopCheck | None = None, max_tokens: int | None = None) -> Generation:
         if not web_address(self.base_url):
             raise LLMError(f"Adresse d'Ollama refusée : {self.base_url}. Corrigez OLLAMA_BASE_URL dans le fichier .env "
-                           "(par défaut : http://localhost:11434).")
+                           "(par défaut : http://127.0.0.1:11434).")
         request = urllib.request.Request(
             f"{self.base_url}/api/chat",
             data=json.dumps(self._request_body(messages, max_tokens)).encode("utf-8"),

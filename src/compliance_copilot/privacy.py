@@ -96,7 +96,7 @@ def refusal_message(kinds: list[str], provider: str) -> str:
     if provider.startswith("Ollama"):  # Ollama on another computer: --backend ollama would change nothing
         return (
             f"La question contient {found} : rien n'a été envoyé à {provider}, qui est un autre ordinateur. Reformulez-la sans "
-            "ces données, ou lancez Ollama sur cet ordinateur (OLLAMA_BASE_URL=http://localhost:11434 dans .env)."
+            "ces données, ou lancez Ollama sur cet ordinateur (OLLAMA_BASE_URL=http://127.0.0.1:11434 dans .env)."
         )
     return (
         f"La question contient {found} : en mode distant, rien n'a été envoyé à {provider}. "
@@ -110,7 +110,7 @@ def check_failure_message(provider: str) -> str:
     if provider.startswith("Ollama"):
         return (
             f"Le contrôle des données personnelles n'a pas pu être fait : rien n'a été envoyé à {provider}, qui est un autre "
-            "ordinateur. Réessayez, ou lancez Ollama sur cet ordinateur (OLLAMA_BASE_URL=http://localhost:11434 dans .env)."
+            "ordinateur. Réessayez, ou lancez Ollama sur cet ordinateur (OLLAMA_BASE_URL=http://127.0.0.1:11434 dans .env)."
         )
     return (
         f"Le contrôle des données personnelles n'a pas pu être fait : rien n'a été envoyé à {provider}. "

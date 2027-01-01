@@ -59,3 +59,18 @@ def test_the_scripts_show_the_message_instead_of_a_python_error(monkeypatch, cap
     shown = capsys.readouterr().out
     assert shown.startswith("[ERREUR] SEARCH_K") and "Traceback" not in shown
     assert cli.run(lambda: 2) == 2
+
+
+@pytest.mark.parametrize("written, used", [
+    ("http://localhost:11434", "http://127.0.0.1:11434"), ("http://LOCALHOST:11434/", "http://127.0.0.1:11434"),
+    ("http://localhost", "http://127.0.0.1"), ("http://[::1]:11434", "http://[::1]:11434"),
+    ("http://192.168.1.50:11434", "http://192.168.1.50:11434"), ("http://localhost.example.test:11434", "http://localhost.example.test:11434"),
+    ("", "http://127.0.0.1:11434"),
+])
+def test_localhost_is_written_as_the_address_where_ollama_listens(monkeypatch, written, used):
+    """Windows tries ::1 first and loses 2 s at each call; another computer is never touched."""
+    monkeypatch.setenv("OLLAMA_BASE_URL", written)
+
+    settings = load_settings()
+    assert settings.ollama_base_url == used
+    assert settings.ollama_elsewhere is ("192.168" in written or "example" in written)

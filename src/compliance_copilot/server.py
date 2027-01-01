@@ -205,7 +205,8 @@ def _status_items(settings: config.Settings, notice: str, ollama: health.OllamaC
 
 def wait_steps(settings: config.Settings) -> list[dict]:
     """What the copilot really does with these settings, with the usual time of each step (measured on the author's computer:
-    eval/runs/answers_v9a_remote.jsonl for the remote mode, eval/answers_v8_local*.md for the local one)."""
+    6 searches on 01/01/2027 for the ranking, eval/runs/answers_v9a_remote.jsonl for the rest of the remote mode,
+    eval/answers_v8_local*.md for the local one)."""
     provider = provider_name(settings.llm_api_base_url)
     here = "sur cet ordinateur"
     ollama = f"avec Ollama sur {copilot.ollama_host(settings)}" if settings.ollama_elsewhere else here
@@ -216,7 +217,7 @@ def wait_steps(settings: config.Settings) -> list[dict]:
         steps.append({"title": "Repérage des termes juridiques", "usual": f"environ 1 s, {online}", "seconds": 1,
                       "detail": "Le modèle propose des mots du RGPD et de l'AI Act proches de votre question."})
     if settings.search_rerank:
-        steps.append({"title": "Recherche et classement des textes", "usual": f"30 à 40 s, {search_place}", "seconds": 35,
+        steps.append({"title": "Recherche et classement des textes", "usual": f"15 à 25 s, {search_place}", "seconds": 20,
                       "detail": "Votre question est comparée à tous les passages, puis les 20 plus proches sont classés."})
     else:
         steps.append({"title": "Recherche dans les textes", "usual": f"environ 3 s, {search_place}", "seconds": 3,
@@ -240,7 +241,9 @@ def usual_wait(settings: config.Settings) -> str:
     total = -(-sum(step["seconds"] for step in wait_steps(settings)) // 5) * 5
     minutes, seconds = divmod(total, 60)
     text = f"{total} secondes" if not minutes else f"{minutes} min {seconds:02d}" if seconds else f"{minutes} minute{'s' if minutes > 1 else ''}"
-    return f"Comptez environ {text}" + ("" if settings.remote else ", parfois bien plus")
+    if not settings.remote:
+        return f"Comptez environ {text}, parfois bien plus"
+    return f"Comptez environ {text}" + (", un peu plus la première fois" if settings.search_rerank else "")  # the reranker loads: 8 s
 
 
 def regulations() -> list[dict]:
