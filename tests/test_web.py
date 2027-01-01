@@ -83,7 +83,9 @@ def test_the_answer_points_to_its_sources_and_highlights_only_the_exact_words_of
     shown = web.answer_html(rag_answer(
         "Oui, prévenez la CNIL « 72 heures au plus tard » [1].\n\nVous avez « trois mois pour le faire » [1]."
     ))
-    assert '<mark>« 72 heures au plus tard »</mark>\u00a0<a class="cc-ref" href="#source-1"' in shown
+    assert '<mark>« 72 heures au plus tard »</mark><span class="cc-cite">\u00a0<a class="cc-ref" href="#source-1"' in shown
+    style = (Path(web.__file__).parent / "static" / "app.css").read_text(encoding="utf-8")
+    assert re.search(r"\.cc-cite \{\s*white-space: nowrap;", style)  # the number never goes alone to the next line
     assert "« trois mois pour le faire »" in shown and shown.count("<mark>") == 1  # this quote is in no verified extract
 
 

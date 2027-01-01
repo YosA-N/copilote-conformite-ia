@@ -908,6 +908,11 @@ summary:focus-visible {
   box-decoration-break: clone;
 }
 
+/* A source number never stands alone at the start of a line */
+.cc-cite {
+  white-space: nowrap;
+}
+
 .cc-ref {
   display: inline-flex;
   align-items: center;

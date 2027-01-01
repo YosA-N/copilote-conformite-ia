@@ -87,16 +87,16 @@ def linked(text: str) -> str:
 
 def _inline(text: str, sources: set[int]) -> str:
     """Escaped text, with **bold** and the [n] citations turned into references to the source beside the answer
-    (after a no-break space: a reference never stands alone at the start of a line)."""
+    (after a no-break space, in a cc-cite that never wraps: a browser may cut a line beside a box, even after such a space)."""
 
     def reference(match: re.Match) -> str:
         numbers = [int(number) for number in match.group(1).split(",")]
         if not all(number in sources for number in numbers):
             return match.group(0)
-        return "\u00a0" + "".join(
+        return '<span class="cc-cite">\u00a0' + "".join(
             f'<a class="cc-ref" href="#source-{number}" data-source="{number}" title="Voir la source {number}">{number}</a>'
             for number in numbers
-        )
+        ) + "</span>"
 
     return CITED.sub(reference, BOLD.sub(r"<strong>\1</strong>", escape(text)))
 
